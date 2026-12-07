@@ -69,7 +69,8 @@ jobs:
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::the tagged commit is not on main"; exit 1
           fi
-          if grep -q "usukhv/opus-python\|Private :: Do Not Upload" pyproject.toml; then
+          # The placeholder is split so the export does not replace it with the repository name.
+          if grep -q "__OPUS_SDK""_REPO__\|Private :: Do Not Upload" pyproject.toml; then
             echo "::error::pyproject.toml still has the repository placeholder or the upload guard"; exit 1
           fi
           if ! grep -q "https://github.com/$REPOSITORY\"" pyproject.toml; then
