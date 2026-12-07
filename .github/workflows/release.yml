@@ -1,0 +1,146 @@
+# Publishes opus-sdk to PyPI with trusted publishing (GitHub OIDC, no PyPI token); PyPI attaches a digital
+# attestation of this workflow to every file. Then creates the GitHub release with the version's notes from
+# CHANGELOG.md.
+#
+# Off until the owner turns it on: every job runs only when the repository variable OPUS_RELEASE_ENABLED is "true"
+# (gh variable set OPUS_RELEASE_ENABLED --body true). Starts from a tag v<version> on a commit of main, <version>
+# being the PEP 440 version of pyproject.toml (v0.2.0b1 for a beta); refuses when the tag and that version differ,
+# when CHANGELOG.md has no section for it, when it is already on PyPI, or when project.urls do not name this
+# repository.
+#
+# PyPI side (once, by the owner): a pending publisher (before the first release) or a trusted publisher naming this
+# repository, the workflow file release.yml and the environment pypi. The environment pypi requires a reviewer.
+# pypa/gh-action-pypi-publish runs only on GitHub-hosted Linux runners and not in a reusable workflow.
+# Actions are pinned to commit SHAs (tag in the comment).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.10.10"
+
+jobs:
+  build:
+    name: build and test
+    if: vars.OPUS_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # No dependency cache in a release build.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: release checks
+        id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          sdk_version="$(sed -n 's/^SDK_VERSION = "\(.*\)"$/\1/p' src/opus/_version.py)"
+          if [ "$REF_NAME" != "v$version" ]; then
+            echo "::error::tag $REF_NAME does not match pyproject.toml version $version"; exit 1
+          fi
+          if [ "$sdk_version" != "$version" ]; then
+            echo "::error::src/opus/_version.py has $sdk_version, pyproject.toml $version"; exit 1
+          fi
+          if ! grep -q "^## $version (" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $version"; exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::the tagged commit is not on main"; exit 1
+          fi
+          if grep -q "usukhv/opus-python\|Private :: Do Not Upload" pyproject.toml; then
+            echo "::error::pyproject.toml still has the repository placeholder or the upload guard"; exit 1
+          fi
+          if ! grep -q "https://github.com/$REPOSITORY\"" pyproject.toml; then
+            echo "::error::project.urls do not name github.com/$REPOSITORY"; exit 1
+          fi
+          status="$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/opus-sdk/$version/json")"
+          if [ "$status" = "200" ]; then
+            echo "::error::opus-sdk $version is already on PyPI"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: install
+        run: uv sync --locked
+      - name: lint, types, test
+        run: |
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
+          uv run --no-sync mypy
+          uv run --no-sync pytest
+      - name: build (sdist and wheel) and check the metadata
+        run: |
+          uv build --out-dir "$GITHUB_WORKSPACE/dist"
+          ls -l "$GITHUB_WORKSPACE/dist"
+          uvx twine check --strict "$GITHUB_WORKSPACE"/dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish to PyPI
+    needs: build
+    if: vars.OPUS_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/opus-sdk/${{ needs.build.outputs.version }}/
+    permissions:
+      # Only for trusted publishing: the OIDC token PyPI exchanges for a short-lived upload token.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: python-dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+
+  github-release:
+    name: github release
+    needs: [build, publish]
+    if: vars.OPUS_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # Create the release of the tag.
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: create the release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## " v " \\(" {on=1; next} on && /^## / {exit} on {print}' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          flags=(--verify-tag --title "$REF_NAME" --notes-file "$RUNNER_TEMP/notes.md")
+          case "$VERSION" in *a*|*b*|*rc*) flags+=(--prerelease) ;; esac
+          gh release create "$REF_NAME" "${flags[@]}"

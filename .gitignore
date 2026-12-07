@@ -1,0 +1,11 @@
+# Also the .gitignore of the public repository, whose root this directory becomes.
+.venv/
+dist/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+!.env.example
+.DS_Store

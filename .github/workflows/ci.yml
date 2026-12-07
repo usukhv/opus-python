@@ -1,0 +1,148 @@
+# CI of the Opus Python SDK: lint, types and tests on the oldest and a current supported Python, the sdist and wheel
+# with their metadata, the starters, and a breaking-change check of the part of the OpenAPI document the SDK covers.
+# Nothing here publishes; release.yml does. Actions are pinned to commit SHAs (tag in the comment).
+name: ci
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_VERSION: "0.10.10"
+  GO_VERSION: "1.26.x"
+  OASDIFF_VERSION: "v1.35.0"
+
+jobs:
+  sdk:
+    name: sdk (python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest Python the SDK supports and a current one.
+        python: ["3.10", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: install
+        run: uv sync --locked
+      - name: lint
+        run: uv run --no-sync ruff check .
+      - name: format
+        run: uv run --no-sync ruff format --check .
+      - name: typecheck
+        run: uv run --no-sync mypy
+      - name: test (the generated code is fresh against openapi/)
+        run: uv run --no-sync pytest
+      # Only the package, the README, the changelog and the license may ship.
+      - name: build (sdist and wheel) and check what ships
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/dist"
+          uvx twine check --strict "$RUNNER_TEMP"/dist/*
+          python3 - "$RUNNER_TEMP/dist" <<'EOF'
+          import sys, tarfile, zipfile
+          from pathlib import Path
+          dist = Path(sys.argv[1])
+          wheel = next(dist.glob("*.whl"))
+          sdist = next(dist.glob("*.tar.gz"))
+          names = zipfile.ZipFile(wheel).namelist()
+          stray = [n for n in names if not (n.startswith("opus/") or ".dist-info/" in n)]
+          assert not stray, f"unexpected files in the wheel: {stray}"
+          assert "opus/py.typed" in names, "the wheel has no py.typed"
+          members = [m.split("/", 1)[1] for m in tarfile.open(sdist).getnames() if "/" in m]
+          allowed = ("src/opus/", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml", "PKG-INFO", ".gitignore")
+          stray = [m for m in members if not m.startswith(allowed)]
+          assert not stray, f"unexpected files in the sdist: {stray}"
+          print(f"{wheel.name}: {len(names)} files; {sdist.name}: {len(members)} files")
+          EOF
+
+  examples:
+    name: examples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: examples/*/uv.lock
+      - name: starters (lint, types, test)
+        run: |
+          for dir in examples/*/; do
+            [ -f "$dir/pyproject.toml" ] || continue
+            (cd "$dir" && uv sync --locked && uv run --no-sync ruff check . && uv run --no-sync ruff format --check . \
+              && uv run --no-sync mypy && uv run --no-sync pytest)
+          done
+
+  # A sync that removes or changes something the SDK covers fails unless the pull request carries the label
+  # breaking-change; such a change also needs a major release (minor while 0.x).
+  openapi-breaking:
+    name: openapi breaking changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      ALLOWED: ${{ contains(github.event.pull_request.labels.*.name, 'breaking-change') }}
+      UV_PYTHON: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: install
+        run: uv sync --locked
+      - name: oasdiff breaking (the SDK's part of the document)
+        run: |
+          if ! git cat-file -e "$BASE_SHA:openapi/openapi.json" 2>/dev/null; then
+            echo "no openapi/openapi.json on the base branch yet; nothing to compare" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git show "$BASE_SHA:openapi/openapi.json" > "$RUNNER_TEMP/base-full.json"
+          uv run --no-sync python scripts/openapi_subset.py "$RUNNER_TEMP/base-full.json" "$RUNNER_TEMP/base.json"
+          uv run --no-sync python scripts/openapi_subset.py openapi/openapi.json "$RUNNER_TEMP/head.json"
+          status=0
+          go run "github.com/oasdiff/oasdiff@${OASDIFF_VERSION}" breaking "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/head.json" \
+            --fail-on ERR --format markdown > "$RUNNER_TEMP/breaking.md" || status=$?
+          cat "$RUNNER_TEMP/breaking.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            if [ "$ALLOWED" = "true" ]; then
+              echo "breaking changes accepted by the breaking-change label" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::the part of the OpenAPI document this SDK covers has breaking changes; add the breaking-change label if they are intended (they need a major release, minor while 0.x)"
+              exit 1
+            fi
+          fi

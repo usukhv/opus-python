@@ -1,0 +1,48 @@
+[project]
+name = "opus-example-fastapi"
+version = "0.1.0"
+description = "FastAPI starter: receives Opus webhooks and answers every message with the Python SDK."
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+  "fastapi>=0.100",
+  "opus-sdk[fastapi]",
+  "uvicorn>=0.30",
+]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.27",
+  "mypy>=1.10",
+  "pytest>=8",
+  "ruff>=0.6",
+]
+
+[tool.uv]
+# An app, not a library: uv installs its dependencies and does not build it.
+package = false
+
+[tool.uv.sources]
+# The SDK of this repository, so the starter is tested against it. In your own project, delete this table: uv
+# then installs opus-sdk from PyPI.
+opus-sdk = { path = "../..", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PTH", "RUF", "T20"]
+
+[tool.ruff.lint.per-file-ignores]
+# The starter prints what it does on purpose.
+"app/*" = ["T20"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["app", "tests"]

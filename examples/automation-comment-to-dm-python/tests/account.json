@@ -1,0 +1,23 @@
+{
+  "id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+  "object": "account",
+  "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+  "provider": "telegram",
+  "account_type": "telegram",
+  "provider_id": "7000000001",
+  "parent_provider_id": null,
+  "name": "Test bot",
+  "username": "opus_test_bot",
+  "picture_url": null,
+  "status": "active",
+  "status_reason": null,
+  "conversions_dataset_id": null,
+  "provider_data": {},
+  "metadata": {},
+  "token_expires_at": null,
+  "rate_limited_until": null,
+  "connected_at": "2026-11-14T03:00:00Z",
+  "revoked_at": null,
+  "created_at": "2026-11-14T03:00:00Z",
+  "updated_at": "2026-11-14T03:00:00Z"
+}
