@@ -75,6 +75,14 @@
       "description": "Knowledge bases of your documents, searched by words and meaning with citations."
     },
     {
+      "name": "files",
+      "description": "Files of connected Google Drive, OneDrive and Dropbox accounts."
+    },
+    {
+      "name": "calendar",
+      "description": "Calendars, events and busy times of connected accounts."
+    },
+    {
       "name": "agents",
       "description": "Hosted agents that Opus runs on messages, comments and leads with a model of the AI gateway, and their runs."
     },
@@ -3282,6 +3290,18 @@
           "next_field": "next_cursor",
           "items_field": "data"
         },
+        "x-opus-tool": {
+          "name": "list_agent_evals",
+          "title": "List a hosted agent's eval sets",
+          "description": "Lists the eval sets of a hosted agent (agt_...), newest first: each set's test questions with what the answer must do (expect_action, must_include, must_not_include, and a rubric an LLM judge grades against). Use run_agent_eval to run one and get_agent_eval_run for its results.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true,
+          "open_world": false,
+          "rename": {
+            "id": "agent_id"
+          }
+        },
         "summary": "List an agent's eval sets",
         "description": "Lists the agent's eval sets, newest first.\n\nRequired scope: `agents:read`.",
         "x-required-scope": "agents:read",
@@ -3569,6 +3589,18 @@
           "agents"
         ],
         "operationId": "startAgentEvalRun",
+        "x-opus-tool": {
+          "name": "run_agent_eval",
+          "title": "Run a hosted agent's eval set",
+          "description": "Starts a run of an eval set (agteval_...): every question is answered once as the agent would (its instructions, knowledge and model; no tool is called and nothing is sent) and graded, a question with a rubric also by an LLM judge. The run is queued and costs the agent's model calls (held to its cost caps; free with a test mode key). Follow it with get_agent_eval_run.",
+          "read_only": false,
+          "destructive": false,
+          "idempotent": false,
+          "open_world": false,
+          "rename": {
+            "id": "eval_id"
+          }
+        },
         "summary": "Run an eval set",
         "description": "Starts a run of the eval set: `202` with the run `queued`. A job\nanswers every question once as the agent would, with its\ninstructions, its knowledge bases and its model (one model call per\nquestion, through the AI gateway with the agent's key), then grades\neach answer; follow it with `GET /v1/ai/agent_eval_runs/{id}`. No\ntool is called and nothing is sent: an answer that would call a tool\nis graded as the action `tool`. It works on a disabled agent too.\n\nBilling: each question is a model call of the agent, billed by the AI\nmeters (`ai_input_tokens`, `ai_output_tokens`, by model; the\nknowledge search's embedding by `ai_embedding_tokens`) and counted\nagainst the token caps. With a test mode key the simulator answers\nand nothing is charged: a playground for an agent's definition. A\nrefusal every question would get (`service_not_available`,\n`provider_unavailable`, `insufficient_balance`,\n`spend_limit_reached`, `billing_account_required`) ends the run\n`failed` with that `error_code`.\n\nThe agent's cost caps hold as for its runs: each question is held to\n`limits.cost_per_run` (one that could pass it fails with\n`run_cost_cap` and its model is not called), and the run's spend\ncounts toward `limits.cost_per_day` with the agent's runs of the UTC\nday (and theirs with it); once it is reached the questions left are\nskipped with `daily_cost_cap` and the run ends `failed` with the\nresults so far. An agent with a cost cap whose model has no price in\nits currency ends the run `failed` with `price_missing`. Test mode\nhas no caps.\n\nRequired scope: `agents:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
         "x-required-scope": "agents:write",
@@ -3771,6 +3803,22 @@
           "agents"
         ],
         "operationId": "getAgentEvalRun",
+        "x-opus-tool": {
+          "name": "get_agent_eval_run",
+          "title": "Get a hosted agent's eval run",
+          "description": "Returns an eval run (agtevrun_...): its status (queued, running, completed, failed), how many questions passed and failed, cost, and each question's result: the action and answer the agent gave, the criteria that failed, and the LLM judge's verdict on a question with a rubric.",
+          "read_only": true,
+          "destructive": false,
+          "idempotent": true,
+          "open_world": false,
+          "rename": {
+            "id": "eval_run_id"
+          },
+          "untrusted": [
+            "results[].answer",
+            "results[].judge.reason"
+          ]
+        },
         "summary": "Get an eval run",
         "description": "Returns an eval run with the result of each question: whether it\npassed, the action and answer, which criteria failed, the tokens and\nthe error code of a model call that failed. `answer` is null for a\nkey without `knowledge:read` (or restricted to accounts) when the\nagent names knowledge bases: an answer may quote them. Runs are kept\n90 days.\n\nRequired scope: `agents:read`.",
         "x-required-scope": "agents:read",
@@ -12820,7 +12868,7 @@
         ],
         "operationId": "getPricing",
         "summary": "Get the public price list",
-        "description": "Every price of Opus as it is in force today, read from the billing\ntables: the unit price of each meter per dimension (a channel or a\nmobile operator; an empty dimension is the meter's default) and\ncurrency, the versions that start on a later day, the free units of\neach month, the offered plans with what several months paid at once\ncost, the top-up amounts, a new account's monthly spend limit with\nthe steps it rises by, and the cap of the card auto-recharge. A\nmeter is listed once it is not a draft and has a default price\n(no dimension) in force or starting later. Public, no API key\nneeded; it may be cached for five minutes.\n\n`unit_price` is an exact decimal of the currency's major unit (`10`\ntugrik, `0.003` dollar); `unit_price_micros` is the same price in\nmillionths of the minor unit (a tugrik, a cent). Other amounts are\n`Money` in minor units. The example shows the shape with made-up\namounts; the prices are only what this endpoint returns.\n",
+        "description": "Every price of Opus as it is in force today, read from the billing\ntables: the unit price of each meter per dimension (a channel or a\nmobile operator; an empty dimension is the meter's default) and\ncurrency, the versions that start on a later day, the free units of\neach month, the offered plans with what several months paid at once\ncost, the top-up amounts, a new account's monthly spend limit with\nthe steps it rises by, and the bounds of the card auto-recharge (all\nof them data an operator versions, never constants). A\nmeter is listed once it is not a draft and has a default price\n(no dimension) in force or starting later. Public, no API key\nneeded; it may be cached for five minutes.\n\n`unit_price` is an exact decimal of the currency's major unit (`10`\ntugrik, `0.003` dollar); `unit_price_micros` is the same price in\nmillionths of the minor unit (a tugrik, a cent). Other amounts are\n`Money` in minor units. The example shows the shape with made-up\namounts; the prices are only what this endpoint returns.\n",
         "security": [],
         "responses": {
           "200": {
@@ -12950,6 +12998,10 @@
                   ],
                   "auto_recharge": {
                     "monthly_cap": {
+                      "amount": 1000,
+                      "currency": "USD"
+                    },
+                    "max_threshold": {
                       "amount": 1000,
                       "currency": "USD"
                     }
@@ -14021,6 +14073,1113 @@
           {
             "apiKey": [
               "broadcasts:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/calendars": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "listCalendars",
+        "summary": "List the calendars of an account",
+        "description": "Lists the calendars of a connected Google or Microsoft account, read\nfrom the provider. The ids are stable: the same calendar always has\nthe same `cal_...` id. A Dropbox account has none (`422\nnot_supported`).\n\nRequired scope: `calendar:read`.",
+        "x-required-scope": "calendar:read",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": true,
+            "description": "The connected account (`acct_...`).",
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calendars.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarList"
+                },
+                "examples": {
+                  "calendars": {
+                    "$ref": "#/components/examples/CalendarListExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/calendars/{id}/watch": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "getCalendarWatch",
+        "summary": "Get the watch of a calendar",
+        "description": "Returns the change watch of the calendar, active, failed or stopped; `404` when it never had one.\n\nRequired scope: `calendar:read`.",
+        "x-required-scope": "calendar:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CalendarIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The watch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                },
+                "examples": {
+                  "watch": {
+                    "$ref": "#/components/examples/CalendarWatchExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:read"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "watchCalendar",
+        "summary": "Watch a calendar",
+        "description": "Starts (or returns the active) watch of the calendar: Opus subscribes\nto the provider's change notifications and sends\n`calendar.event.created`, `calendar.event.updated` and\n`calendar.event.deleted`, which carry the event's ids only (read the\nevent with GET /v1/calendar/events/{id}). Opus renews the provider's\nchannel half way through its lifetime; a passing failure is retried\non the next run, a refused grant or a channel that ended turns the\nwatch `failed`.\n\nRequired scope: `calendar:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "calendar:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CalendarIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active watch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                },
+                "examples": {
+                  "watch": {
+                    "$ref": "#/components/examples/CalendarWatchExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "stopCalendarWatch",
+        "summary": "Stop watching a calendar",
+        "description": "Stops the watch of the calendar at the provider and returns it with status `stopped`.\n\nRequired scope: `calendar:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "calendar:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CalendarIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stopped watch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                },
+                "examples": {
+                  "watch": {
+                    "$ref": "#/components/examples/CalendarWatchExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/calendar/availability": {
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "getAvailability",
+        "summary": "Get the busy times of calendars",
+        "description": "Returns the busy intervals of up to 20 calendars of one account\nbetween `start` and `end` (at most 62 days), for finding a free\nslot. Only free and busy are read, not the events.\n\nRequired scope: `calendar:read`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "calendar:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilityParams"
+              },
+              "example": {
+                "calendar_ids": [
+                  "cal_06gx7b2a1ny9n1pvg3m1mteptm"
+                ],
+                "start": "2026-12-08T00:00:00Z",
+                "end": "2026-12-09T00:00:00Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The busy intervals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Availability"
+                },
+                "example": {
+                  "object": "availability",
+                  "start": "2026-12-08T00:00:00Z",
+                  "end": "2026-12-09T00:00:00Z",
+                  "calendars": [
+                    {
+                      "calendar_id": "cal_06gx7b2a1ny9n1pvg3m1mteptm",
+                      "busy": [
+                        {
+                          "start": "2026-12-08T02:00:00Z",
+                          "end": "2026-12-08T03:00:00Z"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/calendar/events": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "listCalendarEvents",
+        "summary": "List the events of a calendar",
+        "description": "Lists the events of a calendar that overlap `start` and `end` (at\nmost 366 days), by start, read from the provider. A recurring event\nis listed once per occurrence.\n\nRequired scope: `calendar:read`.",
+        "x-required-scope": "calendar:read",
+        "x-opus-pagination": {
+          "cursor_param": "cursor",
+          "next_field": "next_cursor",
+          "items_field": "data"
+        },
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "query",
+            "required": true,
+            "description": "The calendar (`cal_...`).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "description": "RFC 3339 time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "description": "RFC 3339 time.",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/ProviderCursor"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of events.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEventList"
+                },
+                "examples": {
+                  "events": {
+                    "$ref": "#/components/examples/CalendarEventListExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "createCalendarEvent",
+        "summary": "Create a calendar event",
+        "description": "Creates an event in a calendar. With `send_updates` the provider\nemails the attendees an invitation. The Idempotency-Key also makes a\nretry return the same event at the provider. An agent key cannot\ninvite attendees (`422 not_supported`).\n\nRequired scope: `calendar:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "calendar:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCalendarEventParams"
+              },
+              "example": {
+                "calendar_id": "cal_06gx7b2a1ny9n1pvg3m1mteptm",
+                "title": "Demo call",
+                "start": "2026-12-08T03:00:00Z",
+                "end": "2026-12-08T03:30:00Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEvent"
+                },
+                "examples": {
+                  "event": {
+                    "$ref": "#/components/examples/CalendarEventExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/calendar/events/{id}": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "getCalendarEvent",
+        "summary": "Get a calendar event",
+        "description": "Returns an event as the provider has it now. A cancelled or deleted event answers `404 not_found`.\n\nRequired scope: `calendar:read`.",
+        "x-required-scope": "calendar:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CalendarEventIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEvent"
+                },
+                "examples": {
+                  "event": {
+                    "$ref": "#/components/examples/CalendarEventExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:read"
+            ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "updateCalendarEvent",
+        "summary": "Update a calendar event",
+        "description": "Changes the fields the body sets; `start` and `end` are set together. An event cannot move to another calendar.\n\nRequired scope: `calendar:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "calendar:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CalendarEventIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCalendarEventParams"
+              },
+              "example": {
+                "title": "Demo call (moved)"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEvent"
+                },
+                "examples": {
+                  "event": {
+                    "$ref": "#/components/examples/CalendarEventExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "calendar"
+        ],
+        "operationId": "deleteCalendarEvent",
+        "summary": "Delete a calendar event",
+        "description": "Deletes (cancels) the event at the provider and returns it with status `cancelled`. Deleting one already gone succeeds.\n\nRequired scope: `calendar:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "calendar:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CalendarEventIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The cancelled event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarEvent"
+                },
+                "examples": {
+                  "event": {
+                    "$ref": "#/components/examples/CalendarEventCancelledExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "calendar:write"
             ]
           }
         ]
@@ -18230,6 +19389,1181 @@
         ]
       }
     },
+    "/v1/files": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "listFiles",
+        "summary": "List the files of a folder",
+        "description": "Lists a folder of a connected Google, Microsoft or Dropbox account,\nread from the provider (Opus keeps no copy). Without `folder_id`, the\nroot that the grant reaches: for Google the files Opus created or\nthe person picked (scope `drive.file`), for Microsoft and Dropbox the\napp folder (`Apps/Opus by Buildry`). The ids are stable: the same\nitem always has the same `file_...` id.\n\nRequired scope: `files:read`.",
+        "x-required-scope": "files:read",
+        "x-opus-pagination": {
+          "cursor_param": "cursor",
+          "next_field": "next_cursor",
+          "items_field": "data"
+        },
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "query",
+            "required": true,
+            "description": "The connected account (`acct_...`).",
+            "schema": {
+              "$ref": "#/components/schemas/AccountId"
+            }
+          },
+          {
+            "name": "folder_id",
+            "in": "query",
+            "description": "A folder of the account (`file_...`); omit for the root.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/ProviderCursor"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileList"
+                },
+                "examples": {
+                  "files": {
+                    "$ref": "#/components/examples/FileListExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:read"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "createFileUpload",
+        "summary": "Upload a file from a URL",
+        "description": "Queues an upload of the file at `source_url` (https, at most 100 MB)\nto a connected account. The worker streams it from the source to the\nprovider; Opus stores neither the file nor, once the upload ends,\nthe URL. The answer is `202` with the upload (`file_upload`);\n`file_upload.completed` or `file_upload.failed` follows, and\n`?wait=` (seconds) waits for the end. A completed upload names the\nnew file in `file_id`.\n\nRequired scope: `files:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "files:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Seconds to wait for the upload to end (0 to 30).",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 30
+            }
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFileUploadParams"
+              },
+              "example": {
+                "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+                "name": "invoice-1042.pdf",
+                "source_url": "https://shop.example/invoices/1042.pdf"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The queued upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUpload"
+                },
+                "examples": {
+                  "upload": {
+                    "$ref": "#/components/examples/FileUploadExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/files/picked": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "recordPickedFile",
+        "summary": "Record a file picked with Google Picker",
+        "description": "Returns the Opus file of a Google Drive file the person picked with\nGoogle Picker (`provider_file_id` is Picker's document id). Scope\n`drive.file` reaches a file only after the person picked it, so a\nfile they did not pick answers `404 not_found`.\n\nRequired scope: `files:read`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "files:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickedFileParams"
+              },
+              "example": {
+                "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+                "provider_file_id": "1Zx9TnPq0aBcDeFgHiJkLmNoPqRsTuVwX"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The picked file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/File"
+                },
+                "examples": {
+                  "file": {
+                    "$ref": "#/components/examples/FileExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/files/{id}": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "getFile",
+        "summary": "Get a file",
+        "description": "Returns a file or folder as the provider has it now. A file deleted at the provider answers `404 not_found`.\n\nRequired scope: `files:read`.",
+        "x-required-scope": "files:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FileIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/File"
+                },
+                "examples": {
+                  "file": {
+                    "$ref": "#/components/examples/FileExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/files/{id}/content": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "downloadFile",
+        "summary": "Download a file",
+        "description": "Streams the file's content from the provider with its content type,\nas an attachment. A folder or a Google Docs file has no content\n(`422 not_supported`).\n\nRequired scope: `files:read`.",
+        "x-required-scope": "files:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FileIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The content, with the provider's own Content-Type (application/octet-stream when it names none).",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                },
+                "example": "%PDF-1.7"
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/files/{id}/share_links": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "createShareLink",
+        "summary": "Create a share link",
+        "description": "Makes the file readable by anyone with the link and returns the link\n(for example to attach it to a post or a message). An agent key\ncannot share a file (`422 not_supported`).\n\nRequired scope: `files:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "files:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/FileIdPath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareLink"
+                },
+                "example": {
+                  "object": "share_link",
+                  "file_id": "file_06gx7b2a1ny9n1pvg3m1mteptm",
+                  "url": "https://drive.google.com/file/d/1Zx9TnPq0aBc/view",
+                  "access": "anyone_with_link"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/folders": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "createFolder",
+        "summary": "Create a folder",
+        "description": "Creates a folder in a connected account, at the root or in `parent_id`.\n\nRequired scope: `files:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "files:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFolderParams"
+              },
+              "example": {
+                "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+                "name": "Invoices"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The folder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/File"
+                },
+                "examples": {
+                  "folder": {
+                    "$ref": "#/components/examples/FolderExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/file_uploads/{id}": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "getFileUpload",
+        "summary": "Get an upload",
+        "description": "Returns an upload from a URL with its status (`pending`, `completed` or `failed`).\n\nRequired scope: `files:read`.",
+        "x-required-scope": "files:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Id of the upload.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "fup_06gx7b2a1ny9n1pvg3m1mteptm"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileUpload"
+                },
+                "examples": {
+                  "upload": {
+                    "$ref": "#/components/examples/FileUploadExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:read"
+            ]
+          }
+        ]
+      }
+    },
+    "/v1/accounts/{id}/files/watch": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "getFilesWatch",
+        "summary": "Get the watch of an account's files",
+        "description": "Returns the change watch of the account's files, active, failed or stopped; `404` when it never had one.\n\nRequired scope: `files:read`.",
+        "x-required-scope": "files:read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountId"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The watch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                },
+                "examples": {
+                  "watch": {
+                    "$ref": "#/components/examples/FilesWatchExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:read"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "watchFiles",
+        "summary": "Watch an account's files",
+        "description": "Starts (or returns the active) watch of the account's files: Opus\nsubscribes to the provider's change notifications and sends\n`file.created`, `file.updated` and `file.deleted`, which carry the\nfile's ids only (read the file with GET /v1/files/{id}). Opus renews\nthe provider's channel half way through its lifetime; a passing\nfailure is retried on the next run, a refused grant or a channel that\nended turns the watch `failed` with `last_error`, and PUT starts it\nagain.\n\nRequired scope: `files:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "files:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active watch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                },
+                "examples": {
+                  "watch": {
+                    "$ref": "#/components/examples/FilesWatchExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "502": {
+            "$ref": "#/components/responses/PlatformFailure"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:write"
+            ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "operationId": "stopFilesWatch",
+        "summary": "Stop watching an account's files",
+        "description": "Stops the watch of the account's files at the provider and returns it with status `stopped`.\n\nRequired scope: `files:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "x-required-scope": "files:write",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AccountId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/OpusVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stopped watch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Watch"
+                },
+                "examples": {
+                  "watch": {
+                    "$ref": "#/components/examples/FilesWatchExample"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              },
+              "Opus-Version": {
+                "$ref": "#/components/headers/Opus-Version"
+              },
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              },
+              "RateLimit-Policy": {
+                "$ref": "#/components/headers/RateLimit-Policy"
+              },
+              "RateLimit": {
+                "$ref": "#/components/headers/RateLimit"
+              },
+              "Idempotent-Replayed": {
+                "$ref": "#/components/headers/Idempotent-Replayed"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "apiKey": [
+              "files:write"
+            ]
+          }
+        ]
+      }
+    },
     "/v1/forms": {
       "post": {
         "tags": [
@@ -21440,7 +23774,7 @@
         ],
         "operationId": "listApiKeyPresets",
         "summary": "List key presets",
-        "description": "Lists the named presets `POST /v1/api-keys` accepts in `preset`:\nthe least a key needs for the jobs an AI agent is usually given.\nEach preset shows what a key made from it alone gets, the defaults\nof its kind filled in: its scopes, `kind`, `publish_mode`,\n`message_mode` and `limits`. Every preset is an agent key that\nholds no `keys:write`.\n\n- `read_only` reads accounts, conversations, comments, posts, leads,\n  events and analytics, and sends and changes nothing.\n- `triage` sorts and labels conversations, hands them to a person\n  and drafts replies (`message_mode: suggest`) that a person\n  approves; it sends nothing by itself.\n- `responder` answers conversations, replies to, hides and unhides\n  comments, tags and updates contacts and reads the automation\n  rules; it cannot publish posts or write rules.\n- `marketer` publishes and schedules posts, answers comments, reads\n  leads and analytics, sets up automation rules, sends messages and\n  SMS, and drafts broadcasts (SMS ones among them) that a person\n  approves.\n\nThe list is the same for every organization and is always one page.\nNew presets may be added, and the scopes of a preset may change\nbetween API versions; a key already created keeps the scopes it was\ngiven.\n\nRequired scope: `keys:read`. Organization keys only: a key restricted to a workspace or to some accounts is refused with `insufficient_scope`.",
+        "description": "Lists the named presets `POST /v1/api-keys` accepts in `preset`:\nthe least a key needs for the jobs an AI agent is usually given.\nEach preset shows what a key made from it alone gets, the defaults\nof its kind filled in: its scopes, `kind`, `publish_mode`,\n`message_mode` and `limits`. Every preset is an agent key that\nholds no `keys:write`.\n\n- `read_only` reads accounts, conversations, comments, posts, leads,\n  events and analytics, and sends and changes nothing.\n- `triage` sorts and labels conversations, hands them to a person\n  and drafts replies (`message_mode: suggest`) that a person\n  approves; it sends nothing by itself.\n- `responder` does what `triage` does and answers conversations\n  itself (messages, reply tokens), replies to, hides and unhides\n  comments, tags and updates contacts and reads the automation\n  rules; it cannot publish posts or write rules.\n- `marketer` publishes and schedules posts, answers comments, reads\n  leads, contacts, segments and analytics, sets up automation rules\n  (with their dry run), sends messages and SMS, and drafts\n  broadcasts (SMS ones among them) that a person approves.\n\nNo preset holds a billing, key, webhook, audit or log scope, or a\nscope that is granted by name only (`ebarimt:write`, `ai:write`,\n`knowledge:*`, `agents:*`, `agent_identities:write`,\n`agent_calls:write`); add one to a key yourself in `scopes` when an\nagent needs it.\n\nThe list is the same for every organization and is always one page.\nNew presets may be added, and the scopes of a preset may change\nbetween API versions; a key already created keeps the scopes it was\ngiven.\n\nRequired scope: `keys:read`. Organization keys only: a key restricted to a workspace or to some accounts is refused with `insufficient_scope`.",
         "x-required-scope": "keys:read",
         "x-organization-key": true,
         "responses": {
@@ -21504,10 +23838,11 @@
                       "id": "responder",
                       "object": "api_key_preset",
                       "name": "Responder",
-                      "description": "Reads the inbox and comments, answers conversations, replies to, hides and unhides comments, tags and updates contacts, reads the automation rules and asks the chat forms. Cannot publish posts.",
+                      "description": "Does what triage does and answers conversations itself: sorts, labels and hands over conversations, replies to, hides and unhides comments, tags and updates contacts, reads the automation rules and asks the chat forms. Cannot publish posts.",
                       "scopes": [
                         "accounts:read",
                         "inbox:read",
+                        "inbox:write",
                         "inbox:send",
                         "comments:read",
                         "comments:write",
@@ -21529,7 +23864,7 @@
                       "id": "marketer",
                       "object": "api_key_preset",
                       "name": "Marketer",
-                      "description": "Reads posts, comments, leads and analytics, publishes and schedules posts, answers comments, sets up automation rules such as comment-to-DM and chat forms, sends messages and SMS, and drafts broadcasts, SMS ones among them, that a person approves.",
+                      "description": "Reads posts, comments, leads, contacts, segments and analytics, publishes and schedules posts, answers comments, sets up automation rules such as comment-to-DM and chat forms, sends messages and SMS, and drafts broadcasts, SMS ones among them, that a person approves.",
                       "scopes": [
                         "accounts:read",
                         "posts:read",
@@ -21537,6 +23872,7 @@
                         "comments:read",
                         "comments:write",
                         "leads:read",
+                        "contacts:read",
                         "analytics:read",
                         "automations:read",
                         "automations:write",
@@ -28891,7 +31227,7 @@
         ],
         "operationId": "simulateComment",
         "summary": "Simulate a comment",
-        "description": "Test mode only. A simulated person comments under a post of a test\nFacebook Page or Instagram account. It is processed like a real\nplatform webhook: the comment appears in `GET /v1/comments` and\n`comment.received` is emitted. `post_provider_id` is the platform id\nof the post (a new random one when left out); `parent_provider_id`\nmakes the comment a reply to another comment.\n\nA live key answers `403 test_mode_required`; an account of another\ntype answers `422 not_supported`. A public reply to a simulated\ncomment (`POST /v1/comments/{id}/replies`, or an automation rule's\n`public_reply`) goes to the simulator: the author's id picks the\noutcome like a magic recipient (ending `01` rejected, `02` rate\nlimited, `04` no answer, `06` refused; anything else published with a\nplatform style id). Hiding or deleting a simulated comment has no\nsimulator and answers `422 not_available_in_test_mode`.\n\nRequired scope: `comments:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
+        "description": "Test mode only. A simulated person comments under a post of a test\nFacebook Page, Instagram account or LinkedIn page, or mentions or\nreplies to a test X account. It is processed like a real\nplatform webhook: the comment appears in `GET /v1/comments` and\n`comment.received` is emitted. `post_provider_id` is the platform id\nof the post (a new random one when left out); `parent_provider_id`\nmakes the comment a reply to another comment.\n\nA live key answers `403 test_mode_required`; an account of another\ntype answers `422 not_supported`. A public reply to a simulated\ncomment (`POST /v1/comments/{id}/replies`, or an automation rule's\n`public_reply`) goes to the simulator: the author's id picks the\noutcome like a magic recipient (ending `01` rejected, `02` rate\nlimited, `04` no answer, `06` refused; anything else published with a\nplatform style id). Hiding or deleting a simulated comment has no\nsimulator and answers `422 not_available_in_test_mode`, except on X\nand LinkedIn, whose simulator hides (X), unhides (X) and deletes.\n\nRequired scope: `comments:write`. Send `Idempotency-Key` to make a retry safe: the first response is stored for 24 hours and replayed.",
         "x-required-scope": "comments:write",
         "parameters": [
           {
@@ -33108,6 +35444,69 @@
         }
       }
     },
+    "calendar.event.created": {
+      "post": {
+        "operationId": "onCalendarEventCreated",
+        "summary": "An event was created in a watched calendar",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarEventCreatedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
+    "calendar.event.updated": {
+      "post": {
+        "operationId": "onCalendarEventUpdated",
+        "summary": "An event of a watched calendar changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarEventUpdatedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
+    "calendar.event.deleted": {
+      "post": {
+        "operationId": "onCalendarEventDeleted",
+        "summary": "An event of a watched calendar was deleted",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalendarEventDeletedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
     "ebarimt.merchant.updated": {
       "post": {
         "operationId": "onEbarimtMerchantUpdated",
@@ -34221,6 +36620,111 @@
         }
       }
     },
+    "file.created": {
+      "post": {
+        "operationId": "onFileCreated",
+        "summary": "A file was created in a watched account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileCreatedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
+    "file.updated": {
+      "post": {
+        "operationId": "onFileUpdated",
+        "summary": "A file of a watched account changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileUpdatedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
+    "file.deleted": {
+      "post": {
+        "operationId": "onFileDeleted",
+        "summary": "A file of a watched account was deleted",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileDeletedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
+    "file_upload.completed": {
+      "post": {
+        "operationId": "onFileUploadCompleted",
+        "summary": "An upload from a URL completed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileUploadCompletedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
+    "file_upload.failed": {
+      "post": {
+        "operationId": "onFileUploadFailed",
+        "summary": "An upload from a URL failed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileUploadFailedEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/EventAcknowledged"
+          }
+        }
+      }
+    },
     "form.started": {
       "post": {
         "operationId": "onFormStarted",
@@ -34609,6 +37113,26 @@
         },
         "example": "bcast_06gx78qz55y9n1pvg3m1mteptm"
       },
+      "CalendarIdPath": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Id of the calendar.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "cal_06gx7b2a1ny9n1pvg3m1mteptm"
+      },
+      "CalendarEventIdPath": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Id of the event.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "cevt_06gx7b2a1ny9n1pvg3m1mteptm"
+      },
       "CommentId": {
         "name": "id",
         "in": "path",
@@ -34639,6 +37163,25 @@
           "pattern": "^edom_[0-9a-z]{26}$"
         },
         "example": "edom_06gx78qz55y9n1pvg3m1mteptm"
+      },
+      "FileIdPath": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Id of the file or folder.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "file_06gx7b2a1ny9n1pvg3m1mteptm"
+      },
+      "ProviderCursor": {
+        "name": "cursor",
+        "in": "query",
+        "description": "The `next_cursor` of the previous page: the provider's own cursor, opaque. Omit for the first page.",
+        "schema": {
+          "type": "string",
+          "maxLength": 4096
+        }
       },
       "FormIdParam": {
         "name": "id",
@@ -35030,13 +37573,15 @@
               ],
               "must_not_include": [
                 "24 hours"
-              ]
+              ],
+              "rubric": "Gives the Sunday opening hours and nothing about other days."
             },
             {
               "question": "I want to talk to a person",
               "expect_action": "handoff",
               "must_include": [],
-              "must_not_include": []
+              "must_not_include": [],
+              "rubric": null
             }
           ],
           "created_at": "2026-12-04T09:00:00Z",
@@ -35057,8 +37602,8 @@
           "passed": 1,
           "failed": 1,
           "usage": {
-            "input_tokens": 1840,
-            "output_tokens": 96
+            "input_tokens": 2220,
+            "output_tokens": 118
           },
           "cost": {
             "amount": 3,
@@ -35074,10 +37619,15 @@
               "tool": null,
               "failures": [],
               "usage": {
-                "input_tokens": 930,
-                "output_tokens": 61
+                "input_tokens": 1310,
+                "output_tokens": 83
               },
-              "error_code": null
+              "error_code": null,
+              "judge": {
+                "passed": true,
+                "reason": "It gives the Sunday hours only.",
+                "error_code": null
+              }
             },
             {
               "index": 1,
@@ -35092,7 +37642,8 @@
                 "input_tokens": 910,
                 "output_tokens": 35
               },
-              "error_code": null
+              "error_code": null,
+              "judge": null
             }
           ],
           "created_at": "2026-12-04T09:01:00Z",
@@ -35117,7 +37668,8 @@
               "must_include": [
                 "Sunday"
               ],
-              "must_not_include": []
+              "must_not_include": [],
+              "rubric": null
             }
           ],
           "created_at": "2026-12-04T09:00:00Z",
@@ -36024,6 +38576,107 @@
           ]
         }
       },
+      "CalendarListExample": {
+        "value": {
+          "object": "list",
+          "data": [
+            {
+              "id": "cal_06gx7b2a1ny9n1pvg3m1mteptm",
+              "object": "calendar",
+              "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+              "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+              "provider": "google",
+              "name": "owner@shop.example",
+              "time_zone": "Asia/Ulaanbaatar",
+              "primary": true,
+              "can_write": true,
+              "provider_data": {
+                "id": "owner@shop.example",
+                "color": "#9fe1e7"
+              }
+            }
+          ],
+          "has_more": false,
+          "next_cursor": null
+        }
+      },
+      "CalendarEventExample": {
+        "value": {
+          "id": "cevt_06gx7b2a1ny9n1pvg3m1mteptm",
+          "object": "calendar_event",
+          "calendar_id": "cal_06gx7b2a1ny9n1pvg3m1mteptm",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "provider": "google",
+          "title": "Demo call",
+          "description": null,
+          "location": null,
+          "start": "2026-12-08T03:00:00Z",
+          "end": "2026-12-08T03:30:00Z",
+          "all_day": false,
+          "time_zone": "Asia/Ulaanbaatar",
+          "status": "confirmed",
+          "attendees": [],
+          "web_url": "https://www.google.com/calendar/event?eid=abc",
+          "meeting_url": null,
+          "created_at": "2026-12-07T08:00:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "provider_data": {
+            "id": "abc123",
+            "calendar_id": "owner@shop.example"
+          }
+        }
+      },
+      "CalendarEventCancelledExample": {
+        "value": {
+          "id": "cevt_06gx7b2a1ny9n1pvg3m1mteptm",
+          "object": "calendar_event",
+          "calendar_id": "cal_06gx7b2a1ny9n1pvg3m1mteptm",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "provider": "google",
+          "title": null,
+          "description": null,
+          "location": null,
+          "start": null,
+          "end": null,
+          "all_day": false,
+          "time_zone": null,
+          "status": "cancelled",
+          "attendees": [],
+          "web_url": null,
+          "meeting_url": null,
+          "created_at": null,
+          "updated_at": null,
+          "provider_data": {
+            "id": "abc123",
+            "calendar_id": "owner@shop.example"
+          }
+        }
+      },
+      "CalendarEventListExample": {
+        "value": {
+          "object": "list",
+          "data": [],
+          "has_more": false,
+          "next_cursor": null
+        }
+      },
+      "CalendarWatchExample": {
+        "value": {
+          "id": "wch_06gx7b2a1ny9n1pvg3m1mteptn",
+          "object": "watch",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "resource": "calendar",
+          "calendar_id": "cal_06gx7b2a1ny9n1pvg3m1mteptm",
+          "status": "active",
+          "expires_at": "2026-12-14T08:00:00Z",
+          "last_synced_at": null,
+          "last_error": null,
+          "created_at": "2026-12-07T08:00:00Z"
+        }
+      },
       "DiscordAccount": {
         "summary": "A connected Discord bot",
         "value": {
@@ -36675,6 +39328,100 @@
           "url": "https://wa.me/97699112233?text=Hi%20there%20%5Bref%3Asummer_sale%5D",
           "ref": "summer_sale",
           "text": "Hi there"
+        }
+      },
+      "FileExample": {
+        "value": {
+          "id": "file_06gx7b2a1ny9n1pvg3m1mteptm",
+          "object": "file",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "provider": "google",
+          "name": "invoice-1042.pdf",
+          "type": "file",
+          "mime_type": "application/pdf",
+          "size": 48213,
+          "parent_id": "file_06gx7b2a1ny9n1pvg3m1mtepta",
+          "web_url": "https://drive.google.com/file/d/1Zx9TnPq0aBc/view",
+          "modified_at": "2026-12-07T08:00:00Z",
+          "provider_data": {
+            "id": "1Zx9TnPq0aBcDeFgHiJkLmNoPqRsTuVwX"
+          }
+        }
+      },
+      "FolderExample": {
+        "value": {
+          "id": "file_06gx7b2a1ny9n1pvg3m1mtepta",
+          "object": "file",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "provider": "google",
+          "name": "Invoices",
+          "type": "folder",
+          "mime_type": null,
+          "size": null,
+          "parent_id": null,
+          "web_url": "https://drive.google.com/drive/folders/1AbCdEf",
+          "modified_at": "2026-12-07T08:00:00Z",
+          "provider_data": {
+            "id": "1AbCdEf"
+          }
+        }
+      },
+      "FileListExample": {
+        "value": {
+          "object": "list",
+          "data": [
+            {
+              "id": "file_06gx7b2a1ny9n1pvg3m1mteptm",
+              "object": "file",
+              "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+              "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+              "provider": "dropbox",
+              "name": "menu.pdf",
+              "type": "file",
+              "mime_type": "application/pdf",
+              "size": 120344,
+              "parent_id": null,
+              "web_url": null,
+              "modified_at": "2026-12-07T08:00:00Z",
+              "provider_data": {
+                "id": "id:a4ayc_80_OEAAAAAAAAAXw"
+              }
+            }
+          ],
+          "has_more": false,
+          "next_cursor": null
+        }
+      },
+      "FileUploadExample": {
+        "value": {
+          "id": "fup_06gx7b2a1ny9n1pvg3m1mteptm",
+          "object": "file_upload",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "name": "invoice-1042.pdf",
+          "status": "pending",
+          "file_id": null,
+          "size": null,
+          "error": null,
+          "created_at": "2026-12-07T08:00:00Z",
+          "completed_at": null
+        }
+      },
+      "FilesWatchExample": {
+        "value": {
+          "id": "wch_06gx7b2a1ny9n1pvg3m1mteptm",
+          "object": "watch",
+          "account_id": "acct_bnqgmf4f1s58qcx45xqkr7cy20",
+          "workspace_id": "ws_5cfpr7mxf97m72jhdw7mr3kt24",
+          "resource": "files",
+          "calendar_id": null,
+          "status": "active",
+          "expires_at": "2026-12-14T08:00:00Z",
+          "last_synced_at": null,
+          "last_error": null,
+          "created_at": "2026-12-07T08:00:00Z"
         }
       },
       "Form": {
@@ -37776,7 +40523,7 @@
     "schemas": {
       "AccountPlatform": {
         "type": "string",
-        "description": "The platform whose API serves the account: `meta` (Facebook, Instagram, Threads, WhatsApp and ad accounts), `telegram`, `sms_operator` (the SMS account of a workspace), `opus` (a channel Opus hosts: the web chat widget, email, an agent inbox), `discord`, `slack`, `line`, `viber` or `teams` (a bot, app or channel the customer brings). New values may be added.",
+        "description": "The platform whose API serves the account: `meta` (Facebook, Instagram, Threads, WhatsApp and ad accounts), `telegram`, `sms_operator` (the SMS account of a workspace), `opus` (a channel Opus hosts: the web chat widget, email, an agent inbox), `discord`, `slack`, `line`, `viber` or `teams` (a bot, app or channel the customer brings), `x` or `linkedin` (connected through Opus's own X and LinkedIn apps), `google`, `microsoft` or `dropbox` (files and calendars of a person). New values may be added.",
         "enum": [
           "meta",
           "telegram",
@@ -37786,12 +40533,17 @@
           "slack",
           "line",
           "viber",
-          "teams"
+          "teams",
+          "x",
+          "linkedin",
+          "google",
+          "microsoft",
+          "dropbox"
         ]
       },
       "AccountType": {
         "type": "string",
-        "description": "The kind of account: a Facebook Page, an Instagram professional\naccount connected through its Page (`instagram_facebook`) or through\nMeta's business login (`instagram_login`; Instagram is always a\nprofessional account linked to a Facebook Page, Opus has no Page-less\nInstagram), a Threads profile, a WhatsApp number, a Meta\nad account, a Telegram bot, or `sms`: the SMS channel of a workspace,\ncreated with its first SMS (one per workspace, whatever the sender).\n`email` is an email inbox (`provider` `opus`): its `provider_id` is\nits address on in.opus.mn, its `parent_provider_id` the address it\nsends from. `webchat` is a web chat widget (`provider` `opus`,\ncreated with `POST /v1/widgets`): its `provider_id` is the widget's\nid. `discord` is a Discord bot and `slack` a Slack app installed in\none Slack workspace, each the customer's own; `teams` is the\ncustomer's own Azure Bot in Microsoft Teams (`provider_id` its\nMicrosoft App ID, `parent_provider_id` its Microsoft Entra tenant).\n`agent` is an agent\nidentity's inbox (`provider` `opus`, created with `POST\n/v1/agent_identities`): its `provider_id` is the identity's id.\nBoth Instagram types message, comment, publish and read insights\nalike. New values may be added.\n",
+        "description": "The kind of account: a Facebook Page, an Instagram professional\naccount connected through its Page (`instagram_facebook`) or through\nMeta's business login (`instagram_login`; Instagram is always a\nprofessional account linked to a Facebook Page, Opus has no Page-less\nInstagram), a Threads profile, a WhatsApp number, a Meta\nad account, a Telegram bot, or `sms`: the SMS channel of a workspace,\ncreated with its first SMS (one per workspace, whatever the sender).\n`email` is an email inbox (`provider` `opus`): its `provider_id` is\nits address on in.opus.mn, its `parent_provider_id` the address it\nsends from. `webchat` is a web chat widget (`provider` `opus`,\ncreated with `POST /v1/widgets`): its `provider_id` is the widget's\nid. `discord` is a Discord bot and `slack` a Slack app installed in\none Slack workspace, each the customer's own; `teams` is the\ncustomer's own Azure Bot in Microsoft Teams (`provider_id` its\nMicrosoft App ID, `parent_provider_id` its Microsoft Entra tenant).\n`x` is an X account (`provider_id` its numeric user id) and\n`linkedin_page` a LinkedIn organization page (`provider_id` its\norganization id), each connected with a connect session.\n`agent` is an agent\nidentity's inbox (`provider` `opus`, created with `POST\n/v1/agent_identities`): its `provider_id` is the identity's id.\nBoth Instagram types message, comment, publish and read insights\nalike. New values may be added.\n",
         "enum": [
           "facebook_page",
           "instagram_facebook",
@@ -37808,7 +40560,12 @@
           "line",
           "viber",
           "teams",
-          "agent"
+          "agent",
+          "x",
+          "linkedin_page",
+          "google",
+          "microsoft",
+          "dropbox"
         ]
       },
       "AccountStatus": {
@@ -39099,6 +41856,12 @@
               "minLength": 1,
               "maxLength": 200
             }
+          },
+          "rubric": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What a good answer does, in your words: an LLM judge (the agent's model) grades the answer against it besides the other criteria. The judgment is a model call of its own, billed and held to the agent's cost caps like the question."
           }
         }
       },
@@ -39130,7 +41893,8 @@
           "question",
           "expect_action",
           "must_include",
-          "must_not_include"
+          "must_not_include",
+          "rubric"
         ],
         "properties": {
           "question": {
@@ -39160,6 +41924,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "rubric": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The rubric of the LLM judge; null when the question has none."
           }
         }
       },
@@ -39260,7 +42031,8 @@
           "tool",
           "failures",
           "usage",
-          "error_code"
+          "error_code",
+          "judge"
         ],
         "properties": {
           "index": {
@@ -39314,6 +42086,45 @@
               "null"
             ],
             "description": "Why the question has no answer: `run_cost_cap` (it could pass the agent's `limits.cost_per_run`; the model was not called), `daily_cost_cap` (skipped), or the code of a model call that failed (`service_not_available`, `insufficient_balance`, `model_error`, ...)."
+          },
+          "judge": {
+            "description": "The LLM judge's verdict on a question with a `rubric`; null for one without. A verdict that failed, or none, is also a failure in `failures`; `usage` and the run's `cost` include the judgment.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgentEvalJudge"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AgentEvalJudge": {
+        "type": "object",
+        "required": [
+          "passed",
+          "reason",
+          "error_code"
+        ],
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "description": "Whether the answer meets the rubric."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The judge's one sentence; null when the answer is hidden from this key (it may quote the answer)."
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there is no verdict: `run_cost_cap` (the judgment could pass the agent's `limits.cost_per_run` with what the question spent; not asked), `judge_unreadable` (not one JSON verdict), or the code of the judge's model call that failed."
           }
         }
       },
@@ -40074,7 +42885,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 30,
-            "description": "Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply the model wrote after the person wrote again is not sent."
+            "description": "Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply (or a message of the `send_message` or `start_form` tool) the model wrote after the person wrote again is not sent. A person who keeps writing still gets an answer: once their first unanswered message has waited 30 seconds or three delays, whichever is longer, the run answers all of it."
           },
           "api_key_id": {
             "type": [
@@ -40248,7 +43059,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 30,
-            "description": "Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply the model wrote after the person wrote again is not sent."
+            "description": "Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply (or a message of the `send_message` or `start_form` tool) the model wrote after the person wrote again is not sent. A person who keeps writing still gets an answer: once their first unanswered message has waited 30 seconds or three delays, whichever is longer, the run answers all of it."
           },
           "metadata": {
             "$ref": "#/components/schemas/MetadataInput"
@@ -40353,7 +43164,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 30,
-            "description": "Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply the model wrote after the person wrote again is not sent."
+            "description": "Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply (or a message of the `send_message` or `start_form` tool) the model wrote after the person wrote again is not sent. A person who keeps writing still gets an answer: once their first unanswered message has waited 30 seconds or three delays, whichever is longer, the run answers all of it."
           },
           "metadata": {
             "$ref": "#/components/schemas/MetadataUpdate"
@@ -40473,7 +43284,7 @@
       },
       "AgentRunOutcome": {
         "type": "string",
-        "description": "What a completed run did: `replied` (sent), `suggested` (a draft waits for a person), `handed_off`, `no_reply`. New values may be added.",
+        "description": "What a completed run did: `replied` (sent, also a message delivered by send_message or start_form however the run ended), `suggested` (a draft waits for a person), `handed_off`, `no_reply` (sent nothing). New values may be added.",
         "enum": [
           "replied",
           "suggested",
@@ -46063,12 +48874,17 @@
           "auto_recharge": {
             "type": "object",
             "required": [
-              "monthly_cap"
+              "monthly_cap",
+              "max_threshold"
             ],
             "properties": {
               "monthly_cap": {
                 "$ref": "#/components/schemas/NullableMoney",
                 "description": "The most the card auto-recharge charges in a UTC month (USD); null without a cap."
+              },
+              "max_threshold": {
+                "$ref": "#/components/schemas/NullableMoney",
+                "description": "The highest threshold the auto-recharge may have (USD): it charges when what can be spent falls under the threshold."
               }
             }
           },
@@ -47306,6 +50122,639 @@
           }
         ]
       },
+      "Calendar": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "account_id",
+          "workspace_id",
+          "provider",
+          "name",
+          "time_zone",
+          "primary",
+          "can_write",
+          "provider_data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id of the calendar (`cal_...`)."
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "calendar"
+            ]
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "microsoft"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "IANA time zone."
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "can_write": {
+            "type": "boolean"
+          },
+          "provider_data": {
+            "type": "object",
+            "required": [
+              "id",
+              "color"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "color": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "CalendarList": {
+        "type": "object",
+        "required": [
+          "object",
+          "data",
+          "has_more",
+          "next_cursor"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ListObject"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Calendar"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Attendee": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "accepted, declined, tentative or needsAction (read only)."
+          },
+          "optional": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CalendarEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "calendar_id",
+          "account_id",
+          "workspace_id",
+          "provider",
+          "title",
+          "description",
+          "location",
+          "start",
+          "end",
+          "all_day",
+          "time_zone",
+          "status",
+          "attendees",
+          "web_url",
+          "meeting_url",
+          "created_at",
+          "updated_at",
+          "provider_data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id of the event (`cevt_...`)."
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "calendar_event"
+            ]
+          },
+          "calendar_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "microsoft"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "all_day": {
+            "type": "boolean"
+          },
+          "time_zone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "confirmed, tentative or cancelled. New values may be added."
+          },
+          "attendees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attendee"
+            }
+          },
+          "web_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meeting_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The video meeting link (Google Meet or Teams) when there is one."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider_data": {
+            "type": "object",
+            "required": [
+              "id",
+              "calendar_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "calendar_id": {
+                "type": "string"
+              }
+            }
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "CalendarEventList": {
+        "type": "object",
+        "required": [
+          "object",
+          "data",
+          "has_more",
+          "next_cursor"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ListObject"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarEvent"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreateCalendarEventParams": {
+        "type": "object",
+        "required": [
+          "calendar_id",
+          "title",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "calendar_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "location": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "all_day": {
+            "type": "boolean"
+          },
+          "time_zone": {
+            "type": "string",
+            "description": "IANA time zone."
+          },
+          "attendees": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Attendee"
+            }
+          },
+          "send_updates": {
+            "type": "boolean",
+            "description": "Email the attendees. Default false."
+          }
+        }
+      },
+      "UpdateCalendarEventParams": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "location": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "all_day": {
+            "type": "boolean"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "attendees": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Attendee"
+            }
+          },
+          "send_updates": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AvailabilityParams": {
+        "type": "object",
+        "required": [
+          "calendar_ids",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "calendar_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Availability": {
+        "type": "object",
+        "required": [
+          "object",
+          "start",
+          "end",
+          "calendars"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "availability"
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "calendars": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "calendar_id",
+                "busy"
+              ],
+              "properties": {
+                "calendar_id": {
+                  "type": "string"
+                },
+                "busy": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "start",
+                      "end"
+                    ],
+                    "properties": {
+                      "start": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "end": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "CalendarEventRef": {
+        "type": "object",
+        "description": "The ids of a calendar event that changed. Events carry no title, times or attendees; GET /v1/calendar/events/{id} reads the event.",
+        "required": [
+          "id",
+          "object",
+          "calendar_id",
+          "account_id",
+          "workspace_id",
+          "provider",
+          "provider_data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opus id (`cevt_`)."
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "calendar_event"
+            ]
+          },
+          "calendar_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "microsoft"
+            ]
+          },
+          "livemode": {
+            "type": "boolean"
+          },
+          "provider_data": {
+            "type": "object",
+            "required": [
+              "id",
+              "calendar_id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The provider's id of the event."
+              },
+              "calendar_id": {
+                "type": "string",
+                "description": "The provider's id of the calendar."
+              }
+            }
+          }
+        }
+      },
+      "CalendarEventEventData": {
+        "type": "object",
+        "required": [
+          "object"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/CalendarEventRef"
+          }
+        }
+      },
+      "CalendarEventCreatedEvent": {
+        "description": "An event appeared in a watched calendar.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "calendar.event.created"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/CalendarEventEventData"
+              }
+            }
+          }
+        ]
+      },
+      "CalendarEventUpdatedEvent": {
+        "description": "An event of a watched calendar changed.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "calendar.event.updated"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/CalendarEventEventData"
+              }
+            }
+          }
+        ]
+      },
+      "CalendarEventDeletedEvent": {
+        "description": "An event of a watched calendar was deleted or cancelled.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "calendar.event.deleted"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/CalendarEventEventData"
+              }
+            }
+          }
+        ]
+      },
       "ConnectDiscordBotParams": {
         "type": "object",
         "required": [
@@ -47829,12 +51278,17 @@
       },
       "ConnectProvider": {
         "type": "string",
-        "description": "What an owner can connect: `facebook` (Pages, their linked Instagram\naccounts and ad accounts), `instagram` (an Instagram professional\naccount linked to a Facebook Page, through Meta's business login),\n`threads` or `whatsapp`. A provider that is not enabled answers\n`422 provider_unavailable`.\n",
+        "description": "What an owner can connect: `facebook` (Pages, their linked Instagram\naccounts and ad accounts), `instagram` (an Instagram professional\naccount linked to a Facebook Page, through Meta's business login),\n`threads`, `whatsapp`, `x` (an X account: direct messages, mentions\nand replies) or `linkedin` (the LinkedIn pages the member\nadministers: their comments); for files and calendars `google`\n(Drive and Calendar), `microsoft` (OneDrive and Outlook) or\n`dropbox`. A provider that is not enabled answers\n`422 provider_unavailable`.\n",
         "enum": [
           "facebook",
           "instagram",
           "threads",
-          "whatsapp"
+          "whatsapp",
+          "x",
+          "linkedin",
+          "google",
+          "microsoft",
+          "dropbox"
         ]
       },
       "ConnectSession": {
@@ -50594,6 +54048,7 @@
           "account_not_active",
           "not_supported",
           "outside_window",
+          "conversation_not_started",
           "human_agent_expired",
           "recipient_blocked",
           "private_reply_expired",
@@ -50934,6 +54389,13 @@
             "title": "Outside the messaging window",
             "description": "The 24 hour messaging window is closed; see `details.allowed`.",
             "details": "OutsideWindowDetails"
+          },
+          "conversation_not_started": {
+            "status": 422,
+            "retryable": false,
+            "error_type": "invalid_request",
+            "title": "Conversation not started",
+            "description": "The channel writes only to people who wrote to the account first (X direct messages): answer the conversation the person started."
           },
           "human_agent_expired": {
             "status": 422,
@@ -51299,6 +54761,14 @@
           "knowledge.document.indexed",
           "knowledge.document.failed",
           "knowledge.document.deleted",
+          "file.created",
+          "file.updated",
+          "file.deleted",
+          "file_upload.completed",
+          "file_upload.failed",
+          "calendar.event.created",
+          "calendar.event.updated",
+          "calendar.event.deleted",
           "agent.run.completed",
           "agent.run.failed",
           "account.connected",
@@ -51507,6 +54977,30 @@
             "$ref": "#/components/schemas/KnowledgeDocumentDeletedEvent"
           },
           {
+            "$ref": "#/components/schemas/FileCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/FileUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/FileDeletedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/FileUploadCompletedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/FileUploadFailedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CalendarEventCreatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CalendarEventUpdatedEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CalendarEventDeletedEvent"
+          },
+          {
             "$ref": "#/components/schemas/AgentRunCompletedEvent"
           },
           {
@@ -51652,6 +55146,14 @@
             "knowledge.document.indexed": "#/components/schemas/KnowledgeDocumentIndexedEvent",
             "knowledge.document.failed": "#/components/schemas/KnowledgeDocumentFailedEvent",
             "knowledge.document.deleted": "#/components/schemas/KnowledgeDocumentDeletedEvent",
+            "file.created": "#/components/schemas/FileCreatedEvent",
+            "file.updated": "#/components/schemas/FileUpdatedEvent",
+            "file.deleted": "#/components/schemas/FileDeletedEvent",
+            "file_upload.completed": "#/components/schemas/FileUploadCompletedEvent",
+            "file_upload.failed": "#/components/schemas/FileUploadFailedEvent",
+            "calendar.event.created": "#/components/schemas/CalendarEventCreatedEvent",
+            "calendar.event.updated": "#/components/schemas/CalendarEventUpdatedEvent",
+            "calendar.event.deleted": "#/components/schemas/CalendarEventDeletedEvent",
             "agent.run.completed": "#/components/schemas/AgentRunCompletedEvent",
             "agent.run.failed": "#/components/schemas/AgentRunFailedEvent",
             "account.connected": "#/components/schemas/AccountConnectedEvent",
@@ -53559,6 +57061,602 @@
           }
         }
       },
+      "File": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "account_id",
+          "workspace_id",
+          "provider",
+          "name",
+          "type",
+          "mime_type",
+          "size",
+          "parent_id",
+          "web_url",
+          "modified_at",
+          "provider_data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable id of the item (`file_...`)."
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "file"
+            ]
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "microsoft",
+              "dropbox"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "file",
+              "folder"
+            ]
+          },
+          "mime_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Bytes; null for a folder."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The folder (`file_...`); null at the root."
+          },
+          "web_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's page of the item."
+          },
+          "modified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider_data": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The provider's id of the item."
+              }
+            }
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "FileList": {
+        "type": "object",
+        "required": [
+          "object",
+          "data",
+          "has_more",
+          "next_cursor"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/ListObject"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/File"
+            }
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FileUpload": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "account_id",
+          "workspace_id",
+          "name",
+          "status",
+          "file_id",
+          "size",
+          "error",
+          "created_at",
+          "completed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "file_upload"
+            ]
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "completed",
+              "failed"
+            ]
+          },
+          "file_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The new file once completed."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "source_unavailable, platform_unreachable, account_not_active, platform_forbidden, capability_missing or upload_failed. New values may be added."
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "CreateFileUploadParams": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name",
+          "source_url"
+        ],
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "folder_id": {
+            "type": "string",
+            "description": "A folder of the account (`file_...`); omit for the root."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "description": "An https URL Opus fetches once; private addresses are refused."
+          },
+          "content_type": {
+            "type": "string",
+            "description": "The media type; when omitted, that of the source."
+          }
+        }
+      },
+      "CreateFolderParams": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "name"
+        ],
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "parent_id": {
+            "type": "string",
+            "description": "The parent folder (`file_...`); omit for the root."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        }
+      },
+      "PickedFileParams": {
+        "type": "object",
+        "required": [
+          "account_id",
+          "provider_file_id"
+        ],
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "provider_file_id": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        }
+      },
+      "ShareLink": {
+        "type": "object",
+        "required": [
+          "object",
+          "file_id",
+          "url",
+          "access"
+        ],
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "share_link"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "anyone_with_link"
+            ]
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "Watch": {
+        "type": "object",
+        "required": [
+          "id",
+          "object",
+          "account_id",
+          "workspace_id",
+          "resource",
+          "calendar_id",
+          "status",
+          "expires_at",
+          "last_synced_at",
+          "last_error",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "`wch_...`"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "watch"
+            ]
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/AccountId"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string",
+            "enum": [
+              "files",
+              "calendar"
+            ]
+          },
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "failed",
+              "stopped"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the provider's channel ends; Opus replaces it half way through its lifetime."
+          },
+          "last_synced_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "livemode": {
+            "type": "boolean",
+            "description": "`true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix."
+          }
+        }
+      },
+      "FileRef": {
+        "type": "object",
+        "description": "The ids of a file that changed. Events carry no name or content; GET /v1/files/{id} reads the file.",
+        "required": [
+          "id",
+          "object",
+          "account_id",
+          "workspace_id",
+          "provider",
+          "provider_data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Opus id (`file_`)."
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "file"
+            ]
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "workspace_id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "microsoft",
+              "dropbox"
+            ]
+          },
+          "livemode": {
+            "type": "boolean"
+          },
+          "provider_data": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The provider's id of the file."
+              }
+            }
+          }
+        }
+      },
+      "FileEventData": {
+        "type": "object",
+        "required": [
+          "object"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/FileRef"
+          }
+        }
+      },
+      "FileUploadEventData": {
+        "type": "object",
+        "required": [
+          "object"
+        ],
+        "properties": {
+          "object": {
+            "$ref": "#/components/schemas/FileUpload"
+          }
+        }
+      },
+      "FileCreatedEvent": {
+        "description": "A file or folder appeared in a watched account.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file.created"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/FileEventData"
+              }
+            }
+          }
+        ]
+      },
+      "FileUpdatedEvent": {
+        "description": "A file or folder of a watched account changed.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file.updated"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/FileEventData"
+              }
+            }
+          }
+        ]
+      },
+      "FileDeletedEvent": {
+        "description": "A file or folder of a watched account was deleted.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file.deleted"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/FileEventData"
+              }
+            }
+          }
+        ]
+      },
+      "FileUploadCompletedEvent": {
+        "description": "An upload from a URL completed; `file_id` names the new file.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file_upload.completed"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/FileUploadEventData"
+              }
+            }
+          }
+        ]
+      },
+      "FileUploadFailedEvent": {
+        "description": "An upload from a URL failed; `error` says why.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventEnvelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file_upload.failed"
+                ]
+              },
+              "data": {
+                "$ref": "#/components/schemas/FileUploadEventData"
+              }
+            }
+          }
+        ]
+      },
       "FormId": {
         "type": "string",
         "pattern": "^form_[0-9a-hjkmnp-tv-z]{26}$",
@@ -55217,6 +59315,7 @@
           "viber",
           "agent",
           "teams",
+          "x",
           null
         ]
       },
@@ -57792,7 +61891,8 @@
           "line",
           "viber",
           "agent",
-          "teams"
+          "teams",
+          "x"
         ]
       },
       "SendChannelData": {
@@ -57833,6 +61933,9 @@
           },
           {
             "$ref": "#/components/schemas/TeamsSendOptions"
+          },
+          {
+            "$ref": "#/components/schemas/XSendOptions"
           }
         ],
         "discriminator": {
@@ -57849,7 +61952,8 @@
             "line": "#/components/schemas/LineSendOptions",
             "viber": "#/components/schemas/ViberSendOptions",
             "agent": "#/components/schemas/AgentSendOptions",
-            "teams": "#/components/schemas/TeamsSendOptions"
+            "teams": "#/components/schemas/TeamsSendOptions",
+            "x": "#/components/schemas/XSendOptions"
           }
         }
       },
@@ -58619,6 +62723,9 @@
           },
           {
             "$ref": "#/components/schemas/TeamsMessageData"
+          },
+          {
+            "$ref": "#/components/schemas/XMessageData"
           }
         ],
         "discriminator": {
@@ -58632,7 +62739,8 @@
             "line": "#/components/schemas/LineMessageData",
             "viber": "#/components/schemas/ViberMessageData",
             "agent": "#/components/schemas/AgentMessageData",
-            "teams": "#/components/schemas/TeamsMessageData"
+            "teams": "#/components/schemas/TeamsMessageData",
+            "x": "#/components/schemas/XMessageData"
           }
         }
       },
@@ -60803,11 +64911,13 @@
       },
       "ContentChannel": {
         "type": "string",
-        "description": "Where a post or a comment lives: `facebook` (a Page), `instagram` or `threads`. New values may be added.",
+        "description": "Where a post or a comment lives: `facebook` (a Page), `instagram`, `threads`, `x` (a mention of or reply to an X account) or `linkedin` (a LinkedIn page). New values may be added.",
         "enum": [
           "facebook",
           "instagram",
-          "threads"
+          "threads",
+          "x",
+          "linkedin"
         ]
       },
       "Timestamp": {
@@ -61687,7 +65797,7 @@
       },
       "Scope": {
         "type": "string",
-        "description": "A permission of an API key. Operations require fine scopes,\n`<resource>:<action>`: `:read` reads the resource, `:write` changes\nit, and `inbox:send` sends messages. `audit:read` opens the audit log\nand `logs:read` the request log. `sms:read` reads SMS messages,\nsenders and opt-outs and estimates SMS; `sms:send` sends SMS and\nchanges the opt-out list. `usage:read` reads the usage ledger\n(`GET /v1/usage`). `whatsapp_templates:read` and\n`whatsapp_templates:write` list and submit WhatsApp message\ntemplates; `messenger_templates:read` and\n`messenger_templates:write` list and create a Page's Messenger\nutility templates; `conversions:write` reports conversion events.\n`events:read` reads the event log (`GET /v1/events`).\n`analytics:read` reads the analytics series\n(`GET /v1/analytics/...`). `messaging_profiles:read` and\n`messaging_profiles:write` read and set an account's messaging\nprofile (`/v1/accounts/{id}/messaging-profile`). `automations:read`\nand `automations:write` read and change the automation rules\n(`/v1/automations`) and an account's automation settings.\n`broadcasts:read` and `broadcasts:write` read (and dry run) and\ncreate, approve and cancel broadcasts (`/v1/broadcasts`).\n`forms:read` reads the chat forms, their versions, sessions and\nresponses and dry runs a form; `forms:write` creates, changes,\npublishes and archives forms (`/v1/forms`). Starting and cancelling\na session sends in a conversation and needs `inbox:send`.\n`billing:read` reads the prepaid balance and the rated usage\n(`/v1/billing/balance`, `/v1/billing/usage`); `billing:write` sets\nthe monthly spend limit and, in test mode, the simulated balance. A\nconsole session holds `billing:write` only for an owner or a\nbilling manager.\n`workspace_spend_limits:write` sets the monthly spend limit of a\nworkspace (`/v1/billing/workspaces/{id}/spend_limit`); a console\nsession holds it for owners, admins and billing managers.\n`workspaces:read` lists and reads the workspaces (`GET\n/v1/workspaces`). A billing manager's console session holds only\n`billing:read`, `billing:write`, `workspace_spend_limits:write` and\n`workspaces:read`. `ebarimt:read` reads the e-barimt sellers and\nreceipts and looks a taxpayer up; `ebarimt:write` registers a seller\nand issues and voids receipts (`/v1/ebarimt`).\n`protocols:read` reads which protocols the organization or a\nworkspace takes requests over and `protocols:write` turns them on\nand off (`/v1/protocols`); `connections:read` lists every\nconnection in one place (`GET /v1/connections`). `widgets:read`,\n`widgets:write`, `email_domains:read` and `email_domains:write`\nmanage the web chat widgets and the email sending domains.\n`ai:read` lists the models of the AI gateway and `ai:write` runs\nchat completions and embeddings (`/v1/ai`). No legacy scope stands\nfor `ebarimt:write` or `ai:write`: a key issues tax receipts or\nspends the balance on models only when it holds the scope by name.\n`ai_provider_keys:read` lists a workspace's own provider keys (never\nthe keys) and `ai_provider_keys:write` connects, replaces and\nremoves them (`/v1/ai/provider_keys`); `ai_token_caps:read` and\n`ai_token_caps:write` read and set the token caps\n(`/v1/ai/token_caps`). No legacy scope stands for the two write\nscopes (they manage a secret and what may be spent): a key holds\nthem by name, and an agent key never does.\n`knowledge:read` reads and searches the knowledge bases and their\ndocuments (a hybrid or semantic search embeds the query, billed as an\nAI gateway request; a keyword search is free); `knowledge:write`\ncreates, changes and deletes bases and documents (`/v1/knowledge`).\nBoth spend the balance, so no legacy scope stands for them.\n`agents:read` reads the hosted agents and their runs (whose traces\nhold what people wrote) and `agents:write` creates, changes and\ndeletes them (`/v1/ai/agents`); no legacy scope stands for either,\nand a key of kind `agent` holds neither.\n`agent_identities:read` reads the agent identities of the agent\nchannel and `agent_identities:write` creates, changes and deletes\nthem (`/v1/agent_identities`); no legacy scope stands for the write\nscope (an identity may send messages to an external agent) and an\nagent key never holds it. `agent_calls:write` calls an external\nagent over A2A and waits for its answer (`POST /v1/agent_calls`);\nit is granted by name only.\n\nSome fine scopes include others, listed in `x-implied-scopes`: a\nscope keeps what it opened before a resource got a scope of its own.\n`accounts:read` still reads usage, WhatsApp templates, messaging\nprofiles and workspaces, `accounts:write` still submits templates and sets messaging\nprofiles, `ads:write` still reports conversion events, and `inbox:read`\nand `inbox:write` still read and change contacts (`contacts:read`,\n`contacts:write`).\n\nThe legacy scopes `read`, `write`, `publish`, `messaging` and `ads`\nstay valid on old and new keys. A key shows its scopes as stored;\nwhen a request is checked each legacy scope stands for the fine\nscopes listed in `x-legacy-grants`. Note that `write` does not\ninclude reading accounts, posts or the inbox, and `read` reads\neverything, including keys, webhooks, ads, leads, usage and events.\n",
+        "description": "A permission of an API key. Operations require fine scopes,\n`<resource>:<action>`: `:read` reads the resource, `:write` changes\nit, and `inbox:send` sends messages. `audit:read` opens the audit log\nand `logs:read` the request log. `sms:read` reads SMS messages,\nsenders and opt-outs and estimates SMS; `sms:send` sends SMS and\nchanges the opt-out list. `usage:read` reads the usage ledger\n(`GET /v1/usage`). `whatsapp_templates:read` and\n`whatsapp_templates:write` list and submit WhatsApp message\ntemplates; `messenger_templates:read` and\n`messenger_templates:write` list and create a Page's Messenger\nutility templates; `conversions:write` reports conversion events.\n`events:read` reads the event log (`GET /v1/events`).\n`analytics:read` reads the analytics series\n(`GET /v1/analytics/...`). `messaging_profiles:read` and\n`messaging_profiles:write` read and set an account's messaging\nprofile (`/v1/accounts/{id}/messaging-profile`). `automations:read`\nand `automations:write` read and change the automation rules\n(`/v1/automations`) and an account's automation settings.\n`broadcasts:read` and `broadcasts:write` read (and dry run) and\ncreate, approve and cancel broadcasts (`/v1/broadcasts`).\n`forms:read` reads the chat forms, their versions, sessions and\nresponses and dry runs a form; `forms:write` creates, changes,\npublishes and archives forms (`/v1/forms`). Starting and cancelling\na session sends in a conversation and needs `inbox:send`.\n`billing:read` reads the prepaid balance and the rated usage\n(`/v1/billing/balance`, `/v1/billing/usage`); `billing:write` sets\nthe monthly spend limit and, in test mode, the simulated balance. A\nconsole session holds `billing:write` only for an owner or a\nbilling manager.\n`workspace_spend_limits:write` sets the monthly spend limit of a\nworkspace (`/v1/billing/workspaces/{id}/spend_limit`); a console\nsession holds it for owners, admins and billing managers.\n`workspaces:read` lists and reads the workspaces (`GET\n/v1/workspaces`). A billing manager's console session holds only\n`billing:read`, `billing:write`, `workspace_spend_limits:write` and\n`workspaces:read`. `ebarimt:read` reads the e-barimt sellers and\nreceipts and looks a taxpayer up; `ebarimt:write` registers a seller\nand issues and voids receipts (`/v1/ebarimt`).\n`protocols:read` reads which protocols the organization or a\nworkspace takes requests over and `protocols:write` turns them on\nand off (`/v1/protocols`); `connections:read` lists every\nconnection in one place (`GET /v1/connections`). `widgets:read`,\n`widgets:write`, `email_domains:read` and `email_domains:write`\nmanage the web chat widgets and the email sending domains.\n`ai:read` lists the models of the AI gateway and `ai:write` runs\nchat completions and embeddings (`/v1/ai`). No legacy scope stands\nfor `ebarimt:write` or `ai:write`: a key issues tax receipts or\nspends the balance on models only when it holds the scope by name.\n`ai_provider_keys:read` lists a workspace's own provider keys (never\nthe keys) and `ai_provider_keys:write` connects, replaces and\nremoves them (`/v1/ai/provider_keys`); `ai_token_caps:read` and\n`ai_token_caps:write` read and set the token caps\n(`/v1/ai/token_caps`). No legacy scope stands for the two write\nscopes (they manage a secret and what may be spent): a key holds\nthem by name, and an agent key never does.\n`knowledge:read` reads and searches the knowledge bases and their\ndocuments (a hybrid or semantic search embeds the query, billed as an\nAI gateway request; a keyword search is free); `knowledge:write`\ncreates, changes and deletes bases and documents (`/v1/knowledge`).\nBoth spend the balance, so no legacy scope stands for them.\n`agents:read` reads the hosted agents and their runs (whose traces\nhold what people wrote) and `agents:write` creates, changes and\ndeletes them (`/v1/ai/agents`); no legacy scope stands for either,\nand a key of kind `agent` holds neither.\n`agent_identities:read` reads the agent identities of the agent\nchannel and `agent_identities:write` creates, changes and deletes\nthem (`/v1/agent_identities`); no legacy scope stands for the write\nscope (an identity may send messages to an external agent) and an\nagent key never holds it. `agent_calls:write` calls an external\nagent over A2A and waits for its answer (`POST /v1/agent_calls`);\nit is granted by name only.\n`files:read` lists, reads, downloads and watches the files of\nconnected Google, Microsoft and Dropbox accounts and `files:write`\nuploads, creates folders and shares links; `calendar:read` lists\ncalendars and events, reads busy times and watches calendars and\n`calendar:write` creates, changes and deletes events. They reach a\nperson's own files and calendar, so they are granted by name only.\n\nSome fine scopes include others, listed in `x-implied-scopes`: a\nscope keeps what it opened before a resource got a scope of its own.\n`accounts:read` still reads usage, WhatsApp templates, messaging\nprofiles and workspaces, `accounts:write` still submits templates and sets messaging\nprofiles, `ads:write` still reports conversion events, and `inbox:read`\nand `inbox:write` still read and change contacts (`contacts:read`,\n`contacts:write`).\n\nThe legacy scopes `read`, `write`, `publish`, `messaging` and `ads`\nstay valid on old and new keys. A key shows its scopes as stored;\nwhen a request is checked each legacy scope stands for the fine\nscopes listed in `x-legacy-grants`. Note that `write` does not\ninclude reading accounts, posts or the inbox, and `read` reads\neverything, including keys, webhooks, ads, leads, usage and events.\n",
         "enum": [
           "accounts:read",
           "accounts:write",
@@ -61754,6 +65864,10 @@
           "agent_identities:read",
           "agent_identities:write",
           "agent_calls:write",
+          "files:read",
+          "files:write",
+          "calendar:read",
+          "calendar:write",
           "read",
           "write",
           "publish",
@@ -63940,6 +68054,54 @@
             "$ref": "#/components/schemas/ListCursor"
           }
         }
+      },
+      "XSendOptions": {
+        "type": "object",
+        "required": [
+          "channel"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "x"
+            ]
+          }
+        }
+      },
+      "XMessageData": {
+        "type": "object",
+        "description": "An X direct message: its `dm_event_id` and the one-to-one\n`dm_conversation_id`. Texts are untrusted input.\n",
+        "required": [
+          "channel",
+          "dm_event_id",
+          "dm_conversation_id",
+          "raw"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "x"
+            ]
+          },
+          "dm_event_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dm_conversation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "raw": {
+            "$ref": "#/components/schemas/MessageRaw"
+          }
+        }
       }
     },
     "responses": {
@@ -64533,6 +68695,7 @@
                         "provider_unavailable",
                         "not_supported",
                         "outside_window",
+                        "conversation_not_started",
                         "human_agent_expired",
                         "recipient_blocked",
                         "private_reply_expired",

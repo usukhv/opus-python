@@ -278,6 +278,25 @@ class AgentEvalCase(OpusModel):
     must_include: list[str]
     must_not_include: list[str]
     question: str
+    rubric: str | None
+    """
+    The rubric of the LLM judge; null when the question has none.
+    """
+
+
+class AgentEvalJudge(OpusModel):
+    error_code: str | None
+    """
+    Why there is no verdict: `run_cost_cap` (the judgment could pass the agent's `limits.cost_per_run` with what the question spent; not asked), `judge_unreadable` (not one JSON verdict), or the code of the judge's model call that failed.
+    """
+    passed: bool
+    """
+    Whether the answer meets the rubric.
+    """
+    reason: str | None
+    """
+    The judge's one sentence; null when the answer is hidden from this key (it may quote the answer).
+    """
 
 
 class AgentHandoff(OpusModel):
@@ -723,6 +742,35 @@ class Error1(OpusModel):
     message: str
 
 
+class ProviderData(OpusModel):
+    calendar_id: str
+    """
+    The provider's id of the calendar.
+    """
+    id: str
+    """
+    The provider's id of the event.
+    """
+
+
+class CalendarEventRef(OpusModel):
+    """
+    The ids of a calendar event that changed. Events carry no title, times or attendees; GET /v1/calendar/events/{id} reads the event.
+    """
+
+    account_id: str
+    calendar_id: str
+    id: str
+    """
+    Opus id (`cevt_`).
+    """
+    livemode: bool | None = None
+    object: Literal["calendar_event"]
+    provider: Literal["google", "microsoft"] | str
+    provider_data: ProviderData
+    workspace_id: str
+
+
 class ChannelReceipts(OpusModel):
     """
     The delivery statuses the channel reports after `sent`.
@@ -1060,6 +1108,66 @@ class FieldCondition(OpusModel):
     """
     The values of `in`.
     """
+
+
+class ProviderData1(OpusModel):
+    id: str
+    """
+    The provider's id of the file.
+    """
+
+
+class FileRef(OpusModel):
+    """
+    The ids of a file that changed. Events carry no name or content; GET /v1/files/{id} reads the file.
+    """
+
+    account_id: str
+    id: str
+    """
+    Opus id (`file_`).
+    """
+    livemode: bool | None = None
+    object: Literal["file"]
+    provider: Literal["google", "microsoft", "dropbox"] | str
+    provider_data: ProviderData1
+    workspace_id: str
+
+
+class Error3(OpusModel):
+    code: str
+    """
+    source_unavailable, platform_unreachable, account_not_active, platform_forbidden, capability_missing or upload_failed. New values may be added.
+    """
+    message: str
+
+
+class FileUpload(OpusModel):
+    account_id: str = Field(..., examples=["acct_bnqgmf4f1s58qcx45xqkr7cy20"])
+    """
+    Id of a connected account.
+    """
+    completed_at: str | None
+    created_at: str
+    error: Error3 | None
+    file_id: str | None
+    """
+    The new file once completed.
+    """
+    id: str
+    livemode: bool | None = None
+    """
+    `true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix.
+    """
+    name: str
+    object: Literal["file_upload"]
+    size: int | None
+    status: Literal["pending", "completed", "failed"] | str
+    workspace_id: str
+
+
+class FileUploadEventData(OpusModel):
+    object: FileUpload
 
 
 class FormCondition(OpusModel):
@@ -1650,6 +1758,10 @@ class Postback(OpusModel):
 
 
 class AutoRecharge(OpusModel):
+    max_threshold: Money | None
+    """
+    The highest threshold the auto-recharge may have (USD): it charges when what can be spent falls under the threshold.
+    """
     monthly_cap: Money | None
     """
     The most the card auto-recharge charges in a UTC month (USD); null without a cap.
@@ -2096,6 +2208,7 @@ class SubscriptionCondition(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -2527,6 +2640,22 @@ class WindowState(OpusModel):
     """
 
 
+class XMessageData(OpusModel):
+    """
+    An X direct message: its `dm_event_id` and the one-to-one
+    `dm_conversation_id`. Texts are untrusted input.
+
+    """
+
+    channel: Literal["x"]
+    dm_conversation_id: str | None
+    dm_event_id: str | None
+    raw: dict[str, Any] | None
+    """
+    What Opus kept of the platform's own detail for the message, as stored; null unless the request asked for `include=raw`. Its members are the platform's and may change.
+    """
+
+
 class AICapReachedEventData(OpusModel):
     """
     The subject's caps and usage when the request was refused (the refused request not counted), which period refused it and when that period ends.
@@ -2602,6 +2731,11 @@ class Account(OpusModel):
             "viber",
             "teams",
             "agent",
+            "x",
+            "linkedin_page",
+            "google",
+            "microsoft",
+            "dropbox",
         ]
         | str
     )
@@ -2621,6 +2755,9 @@ class Account(OpusModel):
     one Slack workspace, each the customer's own; `teams` is the
     customer's own Azure Bot in Microsoft Teams (`provider_id` its
     Microsoft App ID, `parent_provider_id` its Microsoft Entra tenant).
+    `x` is an X account (`provider_id` its numeric user id) and
+    `linkedin_page` a LinkedIn organization page (`provider_id` its
+    organization id), each connected with a connect session.
     `agent` is an agent
     identity's inbox (`provider` `opus`, created with `POST
     /v1/agent_identities`): its `provider_id` is the identity's id.
@@ -2663,9 +2800,27 @@ class Account(OpusModel):
     The platform's id of the parent object - the Page of an Instagram account or the business account of a WhatsApp number.
     """
     picture_url: str | None
-    provider: Literal["meta", "telegram", "sms_operator", "opus", "discord", "slack", "line", "viber", "teams"] | str
+    provider: (
+        Literal[
+            "meta",
+            "telegram",
+            "sms_operator",
+            "opus",
+            "discord",
+            "slack",
+            "line",
+            "viber",
+            "teams",
+            "x",
+            "linkedin",
+            "google",
+            "microsoft",
+            "dropbox",
+        ]
+        | str
+    )
     """
-    The platform whose API serves the account: `meta` (Facebook, Instagram, Threads, WhatsApp and ad accounts), `telegram`, `sms_operator` (the SMS account of a workspace), `opus` (a channel Opus hosts: the web chat widget, email, an agent inbox), `discord`, `slack`, `line`, `viber` or `teams` (a bot, app or channel the customer brings). New values may be added.
+    The platform whose API serves the account: `meta` (Facebook, Instagram, Threads, WhatsApp and ad accounts), `telegram`, `sms_operator` (the SMS account of a workspace), `opus` (a channel Opus hosts: the web chat widget, email, an agent inbox), `discord`, `slack`, `line`, `viber` or `teams` (a bot, app or channel the customer brings), `x` or `linkedin` (connected through Opus's own X and LinkedIn apps), `google`, `microsoft` or `dropbox` (files and calendars of a person). New values may be added.
     """
     provider_data: dict[str, Any]
     """
@@ -2862,6 +3017,10 @@ class AgentEvalResult(OpusModel):
     index: int
     """
     The question's place in the set's cases.
+    """
+    judge: AgentEvalJudge | None
+    """
+    The LLM judge's verdict on a question with a `rubric`; null for one without. A verdict that failed, or none, is also a failure in `failures`; `usage` and the run's `cost` include the judgment.
     """
     passed: bool
     tool: str | None
@@ -3479,6 +3638,10 @@ class ApiKey(OpusModel):
             "agent_identities:read",
             "agent_identities:write",
             "agent_calls:write",
+            "files:read",
+            "files:write",
+            "calendar:read",
+            "calendar:write",
             "read",
             "write",
             "publish",
@@ -3631,6 +3794,10 @@ class ApiKeyPreset(OpusModel):
             "agent_identities:read",
             "agent_identities:write",
             "agent_calls:write",
+            "files:read",
+            "files:write",
+            "calendar:read",
+            "calendar:write",
             "read",
             "write",
             "publish",
@@ -3742,6 +3909,7 @@ class AutomationAction(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
         | None
@@ -4494,6 +4662,7 @@ class BroadcastDryRun(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -4577,6 +4746,10 @@ class BroadcastRecipientList(OpusModel):
     """
 
 
+class CalendarEventEventData(OpusModel):
+    object: CalendarEventRef
+
+
 class ChatCompletionChoice(OpusModel):
     """
     The one choice of a chat completion.
@@ -4644,7 +4817,9 @@ class ConnectSession(OpusModel):
     `true` for live data, `false` for test mode data (an `opus_test_` key or a sandbox). Present on every resource of an authenticated response and of an event; test and live data never mix.
     """
     object: Literal["connect_session"]
-    providers: list[Literal["facebook", "instagram", "threads", "whatsapp"] | str]
+    providers: list[
+        Literal["facebook", "instagram", "threads", "whatsapp", "x", "linkedin", "google", "microsoft", "dropbox"] | str
+    ]
     status: Literal["pending", "completed", "failed", "expired"] | str
     """
     New values may be added.
@@ -4790,6 +4965,7 @@ class ContactFilter(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
         | None
@@ -4830,6 +5006,7 @@ class ContactIdentity(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
         | None
@@ -4925,6 +5102,7 @@ class ContactSubscription(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -5480,6 +5658,14 @@ class EventEnvelope(OpusModel):
             "knowledge.document.indexed",
             "knowledge.document.failed",
             "knowledge.document.deleted",
+            "file.created",
+            "file.updated",
+            "file.deleted",
+            "file_upload.completed",
+            "file_upload.failed",
+            "calendar.event.created",
+            "calendar.event.updated",
+            "calendar.event.deleted",
             "agent.run.completed",
             "agent.run.failed",
             "account.connected",
@@ -5572,6 +5758,52 @@ class FeedbackReceivedEvent(EventEnvelope):
 
     data: FeedbackEventData
     type: Literal["feedback.received"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
+class FileEventData(OpusModel):
+    object: FileRef
+
+
+class FileUpdatedEvent(EventEnvelope):
+    """
+    A file or folder of a watched account changed.
+    """
+
+    data: FileEventData
+    type: Literal["file.updated"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
+class FileUploadCompletedEvent(EventEnvelope):
+    """
+    An upload from a URL completed; `file_id` names the new file.
+    """
+
+    data: FileUploadEventData
+    type: Literal["file_upload.completed"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
+class FileUploadFailedEvent(EventEnvelope):
+    """
+    An upload from a URL failed; `error` says why.
+    """
+
+    data: FileUploadEventData
+    type: Literal["file_upload.failed"]
     """
     The type of an event, `<resource>.<what happened>`. New types may be
     added within an API version: ignore the ones you do not know.
@@ -5703,6 +5935,7 @@ class FormResponse(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -5790,6 +6023,7 @@ class FormSession(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -6023,7 +6257,7 @@ class HostedAgent(OpusModel):
     object: Literal["agent"]
     reply_delay_seconds: int
     """
-    Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply the model wrote after the person wrote again is not sent.
+    Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply (or a message of the `send_message` or `start_form` tool) the model wrote after the person wrote again is not sent. A person who keeps writing still gets an answer: once their first unanswered message has waited 30 seconds or three delays, whichever is longer, the run answers all of it.
     """
     status: Literal["enabled", "disabled", "deleted"] | str
     """
@@ -6167,6 +6401,10 @@ class InsufficientScopeDetails(OpusModel):
             "agent_identities:read",
             "agent_identities:write",
             "agent_calls:write",
+            "files:read",
+            "files:write",
+            "calendar:read",
+            "calendar:write",
             "read",
             "write",
             "publish",
@@ -7175,6 +7413,10 @@ class ReplyToken(OpusModel):
             "agent_identities:read",
             "agent_identities:write",
             "agent_calls:write",
+            "files:read",
+            "files:write",
+            "calendar:read",
+            "calendar:write",
             "read",
             "write",
             "publish",
@@ -7298,6 +7540,10 @@ class Sandbox(OpusModel):
             "agent_identities:read",
             "agent_identities:write",
             "agent_calls:write",
+            "files:read",
+            "files:write",
+            "calendar:read",
+            "calendar:write",
             "read",
             "write",
             "publish",
@@ -7408,6 +7654,10 @@ class SandboxClaim(OpusModel):
             "agent_identities:read",
             "agent_identities:write",
             "agent_calls:write",
+            "files:read",
+            "files:write",
+            "calendar:read",
+            "calendar:write",
             "read",
             "write",
             "publish",
@@ -8782,6 +9032,48 @@ class BroadcastAudience(OpusModel):
     segment_id: str | None
 
 
+class CalendarEventCreatedEvent(EventEnvelope):
+    """
+    An event appeared in a watched calendar.
+    """
+
+    data: CalendarEventEventData
+    type: Literal["calendar.event.created"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
+class CalendarEventDeletedEvent(EventEnvelope):
+    """
+    An event of a watched calendar was deleted or cancelled.
+    """
+
+    data: CalendarEventEventData
+    type: Literal["calendar.event.deleted"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
+class CalendarEventUpdatedEvent(EventEnvelope):
+    """
+    An event of a watched calendar changed.
+    """
+
+    data: CalendarEventEventData
+    type: Literal["calendar.event.updated"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
 class ChatCompletion(OpusModel):
     choices: list[ChatCompletionChoice]
     created: int
@@ -8987,6 +9279,7 @@ class Conversation(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
         | None
@@ -9353,6 +9646,7 @@ class Error2(OpusModel):
             "account_not_active",
             "not_supported",
             "outside_window",
+            "conversation_not_started",
             "human_agent_expired",
             "recipient_blocked",
             "private_reply_expired",
@@ -9507,6 +9801,34 @@ class Error2(OpusModel):
     type: str
     """
     A URI naming the problem, `https://docs.opus.mn/errors/<code>`, where the code is documented.
+    """
+
+
+class FileCreatedEvent(EventEnvelope):
+    """
+    A file or folder appeared in a watched account.
+    """
+
+    data: FileEventData
+    type: Literal["file.created"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
+    """
+
+
+class FileDeletedEvent(EventEnvelope):
+    """
+    A file or folder of a watched account was deleted.
+    """
+
+    data: FileEventData
+    type: Literal["file.deleted"]
+    """
+    The type of an event, `<resource>.<what happened>`. New types may be
+    added within an API version: ignore the ones you do not know.
+
     """
 
 
@@ -9926,9 +10248,9 @@ class Post(OpusModel):
     """
     Id of a connected account.
     """
-    channel: Literal["facebook", "instagram", "threads"] | str
+    channel: Literal["facebook", "instagram", "threads", "x", "linkedin"] | str
     """
-    Where a post or a comment lives: `facebook` (a Page), `instagram` or `threads`. New values may be added.
+    Where a post or a comment lives: `facebook` (a Page), `instagram`, `threads`, `x` (a mention of or reply to an X account) or `linkedin` (a LinkedIn page). New values may be added.
     """
     created_at: str = Field(..., examples=["2026-11-13T08:00:00Z"])
     """
@@ -10440,6 +10762,7 @@ class Broadcast(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -10538,9 +10861,9 @@ class Comment(OpusModel):
     Id of a connected account.
     """
     author: Author
-    channel: Literal["facebook", "instagram", "threads"] | str
+    channel: Literal["facebook", "instagram", "threads", "x", "linkedin"] | str
     """
-    Where a post or a comment lives: `facebook` (a Page), `instagram` or `threads`. New values may be added.
+    Where a post or a comment lives: `facebook` (a Page), `instagram`, `threads`, `x` (a mention of or reply to an X account) or `linkedin` (a LinkedIn page). New values may be added.
     """
     created_at: str = Field(..., examples=["2026-11-13T08:00:00Z"])
     """
@@ -10785,6 +11108,7 @@ class FormTestResult(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -10847,6 +11171,7 @@ class Message(OpusModel):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
         | None
@@ -10864,6 +11189,7 @@ class Message(OpusModel):
         | ViberMessageData
         | AgentMessageData
         | TeamsMessageData
+        | XMessageData
         | None
     )
     """
@@ -11246,6 +11572,14 @@ class EventList(OpusModel):
             | KnowledgeDocumentIndexedEvent
             | KnowledgeDocumentFailedEvent
             | KnowledgeDocumentDeletedEvent
+            | FileCreatedEvent
+            | FileUpdatedEvent
+            | FileDeletedEvent
+            | FileUploadCompletedEvent
+            | FileUploadFailedEvent
+            | CalendarEventCreatedEvent
+            | CalendarEventUpdatedEvent
+            | CalendarEventDeletedEvent
             | AgentRunCompletedEvent
             | AgentRunFailedEvent
             | AccountConnectedEvent

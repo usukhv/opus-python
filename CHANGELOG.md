@@ -6,6 +6,13 @@ says what each part of a version means and which API version (`Opus-Version`) ea
 
 ## Unreleased
 
+## 0.1.1 (2026-12-07)
+
+- First release on PyPI: 0.1.0 was tagged while PyPI uploads were disabled and was never uploaded.
+- Models follow the current API: `auto_recharge.max_threshold` in `GET /v1/pricing`, the `x`, `linkedin`, `google`,
+  `microsoft` and `dropbox` providers and channels, file and calendar events, hosted agent evals and the
+  `conversation_not_started` error code.
+
 ## 0.1.0 (2026-12-07)
 
 First public release, a preview (0.x): the SDK's own interface may still change in a minor release, which says so

@@ -56,6 +56,10 @@ class AgentEvalCaseParams(TypedDict):
     """
     What a person writes to the agent.
     """
+    rubric: NotRequired[str]
+    """
+    What a good answer does, in your words: an LLM judge (the agent's model) grades the answer against it besides the other criteria. The judgment is a model call of its own, billed and held to the agent's cost caps like the question.
+    """
 
 
 class AgentHandoffInput(TypedDict):
@@ -1844,6 +1848,7 @@ class SubscriptionChange(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -1876,6 +1881,7 @@ class SubscriptionCondition(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -2011,6 +2017,7 @@ class TestFormParams(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -2216,6 +2223,10 @@ class WhatsAppListSection(TypedDict):
     """
 
 
+class XSendOptions(TypedDict, closed=True):
+    channel: Literal["x"]
+
+
 class AgentIdentityLimitsInput(TypedDict, closed=True):
     cost_per_conversation: NotRequired[Money | None]
     max_hops: NotRequired[int]
@@ -2260,6 +2271,7 @@ class AutomationAction(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -2516,6 +2528,7 @@ class ContactFilter(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -2750,6 +2763,10 @@ class CreateApiKeyParams(TypedDict):
                 "agent_identities:read",
                 "agent_identities:write",
                 "agent_calls:write",
+                "files:read",
+                "files:write",
+                "calendar:read",
+                "calendar:write",
                 "read",
                 "write",
                 "publish",
@@ -2842,7 +2859,9 @@ class CreateChatCompletionParams(TypedDict):
 
 
 class CreateConnectSessionParams(TypedDict):
-    providers: list[Literal["facebook", "instagram", "threads", "whatsapp"] | str]
+    providers: list[
+        Literal["facebook", "instagram", "threads", "whatsapp", "x", "linkedin", "google", "microsoft", "dropbox"] | str
+    ]
     """
     What the owner may connect in this session.
     """
@@ -2949,7 +2968,7 @@ class CreateHostedAgentParams(TypedDict):
     name: str
     reply_delay_seconds: NotRequired[int]
     """
-    Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply the model wrote after the person wrote again is not sent.
+    Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply (or a message of the `send_message` or `start_form` tool) the model wrote after the person wrote again is not sent. A person who keeps writing still gets an answer: once their first unanswered message has waited 30 seconds or three delays, whichever is longer, the run answers all of it.
     """
     status: NotRequired[Literal["enabled", "disabled"] | str]
     tools: NotRequired[list[str]]
@@ -3427,6 +3446,11 @@ class ListAccountsQuery(TypedDict):
             "viber",
             "teams",
             "agent",
+            "x",
+            "linkedin_page",
+            "google",
+            "microsoft",
+            "dropbox",
         ]
         | str
     ]
@@ -3446,6 +3470,9 @@ class ListAccountsQuery(TypedDict):
     one Slack workspace, each the customer's own; `teams` is the
     customer's own Azure Bot in Microsoft Teams (`provider_id` its
     Microsoft App ID, `parent_provider_id` its Microsoft Entra tenant).
+    `x` is an X account (`provider_id` its numeric user id) and
+    `linkedin_page` a LinkedIn organization page (`provider_id` its
+    organization id), each connected with a connect session.
     `agent` is an agent
     identity's inbox (`provider` `opus`, created with `POST
     /v1/agent_identities`): its `provider_id` is the identity's id.
@@ -3462,7 +3489,22 @@ class ListAccountsQuery(TypedDict):
     Page size, 1 to 100. The default is 50.
     """
     provider: NotRequired[
-        Literal["meta", "telegram", "sms_operator", "opus", "discord", "slack", "line", "viber", "teams"]
+        Literal[
+            "meta",
+            "telegram",
+            "sms_operator",
+            "opus",
+            "discord",
+            "slack",
+            "line",
+            "viber",
+            "teams",
+            "x",
+            "linkedin",
+            "google",
+            "microsoft",
+            "dropbox",
+        ]
         | str
         | Literal[
             "facebook_page",
@@ -3481,6 +3523,11 @@ class ListAccountsQuery(TypedDict):
             "viber",
             "teams",
             "agent",
+            "x",
+            "linkedin_page",
+            "google",
+            "microsoft",
+            "dropbox",
         ]
     ]
     """
@@ -3568,6 +3615,7 @@ class ListAnalyticsBroadcastsQuery(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -3806,6 +3854,7 @@ class ListContactsQuery(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -3862,6 +3911,7 @@ class ListConversationsQuery(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -4266,6 +4316,7 @@ class StartFormSessionParams(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -4419,7 +4470,7 @@ class UpdateHostedAgentParams(TypedDict):
     name: NotRequired[str]
     reply_delay_seconds: NotRequired[int]
     """
-    Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply the model wrote after the person wrote again is not sent.
+    Seconds a run waits at least after a person's message before it starts (`message.received` only; 0 to 30, default 5; the job scheduler may add a few). A person who writes again within it gets one reply to all their messages; 0 starts each run at once. Whatever the delay, a reply (or a message of the `send_message` or `start_form` tool) the model wrote after the person wrote again is not sent. A person who keeps writing still gets an answer: once their first unanswered message has waited 30 seconds or three delays, whichever is longer, the run answers all of it.
     """
     status: NotRequired[Literal["enabled", "disabled"] | str]
     tools: NotRequired[list[str]]
@@ -4621,6 +4672,7 @@ class SendMessageParams(TypedDict):
         | ViberSendOptions
         | AgentSendOptions
         | TeamsSendOptions
+        | XSendOptions
     ]
     """
     The options of the channel the message goes to, named by `channel`, which must be that channel.
@@ -4703,6 +4755,7 @@ class CreateBroadcastParams(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     )
@@ -4802,6 +4855,7 @@ class CreateMessageParams(TypedDict):
             "viber",
             "agent",
             "teams",
+            "x",
         ]
         | str
     ]
@@ -4821,6 +4875,7 @@ class CreateMessageParams(TypedDict):
         | ViberSendOptions
         | AgentSendOptions
         | TeamsSendOptions
+        | XSendOptions
     ]
     """
     The options of the channel the message goes to, named by `channel`, which must be that channel.
