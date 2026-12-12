@@ -155,6 +155,7 @@ async def test_async_toolkit_for_key_lists_only_what_the_key_may_call() -> None:
         "list_conversations",
         "list_messages",
         "request_handoff",
+        "resolve_conversation",
         "search_contacts",
         "send_message",
         "start_form",

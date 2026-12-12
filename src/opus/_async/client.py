@@ -24,6 +24,7 @@ from .resources.accounts import AsyncAccounts, AsyncConnect
 from .resources.agent_channel import AsyncAgentCalls, AsyncAgentIdentities
 from .resources.agents import AsyncAgents, AsyncReplyTokens
 from .resources.ai import AsyncAI
+from .resources.approvals import AsyncApprovals
 from .resources.automations import AsyncAutomations
 from .resources.billing import AsyncBilling
 from .resources.broadcasts import AsyncBroadcasts
@@ -36,8 +37,11 @@ from .resources.forms import AsyncFormResponses, AsyncForms, AsyncFormSessions
 from .resources.inbox import AsyncContactFields, AsyncContacts, AsyncConversations, AsyncMessages, AsyncSegments
 from .resources.knowledge import AsyncKnowledge
 from .resources.meta import AsyncMeta
+from .resources.notification_routes import AsyncNotificationRoutes
 from .resources.protocols import AsyncConnections, AsyncProtocols
 from .resources.sms import AsyncSms
+from .resources.tasks import AsyncTasks, AsyncTaskStates
+from .resources.team import AsyncTeam
 from .resources.test_mode import AsyncSandbox, AsyncTestHelpers
 from .resources.webhooks import AsyncWebhooks
 from .transport import AsyncTransport
@@ -125,6 +129,16 @@ class AsyncOpus:
         self.segments = AsyncSegments(transport)
         self.automations = AsyncAutomations(transport)
         self.broadcasts = AsyncBroadcasts(transport)
+        self.approvals = AsyncApprovals(transport)
+        """What waits for a person (a draft, a broadcast, a void) in one list, approved or rejected in one place."""
+        self.notification_routes = AsyncNotificationRoutes(transport)
+        """Slack and Teams channels that get a workspace's approval and handoff cards."""
+        self.team = AsyncTeam(transport)
+        """A workspace's team chat: people and hosted agents in channels, threads and direct messages."""
+        self.tasks = AsyncTasks(transport)
+        """A workspace's task board for people and hosted agents, with comments and history."""
+        self.task_states = AsyncTaskStates(transport)
+        """The states (columns) of the task boards."""
         self.forms = AsyncForms(transport)
         self.form_sessions = AsyncFormSessions(transport)
         self.form_responses = AsyncFormResponses(transport)

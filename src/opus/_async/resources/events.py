@@ -13,6 +13,8 @@ from ...types import (
     AnalyticsBroadcastsParams,
     AnalyticsMessageBucketList,
     AnalyticsMessagesParams,
+    AnalyticsOutcomeBucketList,
+    AnalyticsOutcomesParams,
     AnalyticsProtocolBucketList,
     AnalyticsProtocolsParams,
     AnalyticsRequestBucketList,
@@ -110,6 +112,15 @@ class AsyncAnalytics(AsyncAPIResource):
         """
         return await self._call(
             "listAnalyticsBroadcasts", AnalyticsBroadcastBucketList, query=params, request_options=request_options
+        )
+
+    async def outcomes(
+        self, *, request_options: RequestOptions | None = None, **params: Unpack[AnalyticsOutcomesParams]
+    ) -> AnalyticsOutcomeBucketList:
+        """Conversation outcomes per bucket: resolved and handed off by who, abandoned, reopened, their rates and
+        the resolutions' cost per currency."""
+        return await self._call(
+            "listAnalyticsOutcomes", AnalyticsOutcomeBucketList, query=params, request_options=request_options
         )
 
     async def protocols(

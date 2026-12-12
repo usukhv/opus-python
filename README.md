@@ -122,15 +122,21 @@ opus.api_keys.list(limit=10, request_options={"timeout": 5})
 | `opus.accounts` | `list(**params)`, `retrieve(id)`, `link(id, **params)` (deep link with a ref), `update(id, **params)`, `disconnect(id)`, `connect_telegram(**params)`, `retrieve_automation_settings(id)`, `update_automation_settings(id, **params)` | `/v1/accounts`, `/v1/accounts/{id}/automation-settings` |
 | `opus.automations` | `create(**params)`, `list(**params)`, `retrieve(id)`, `update(id, **params)`, `delete(id)`, `enable(id)`, `disable(id)`, `test(id, **params)` (dry run), `list_runs(id, **params)`, `stats(id, **params)`, `list_versions(id, **params)` | `/v1/automations` |
 | `opus.broadcasts` | `create(**params)`, `dry_run(**params)`, `list(**params)`, `retrieve(id)`, `list_recipients(id, **params)`, `cancel(id)`, `approve(id)` | `/v1/broadcasts` |
+| `opus.approvals` | `list(**params)`, `retrieve(id)`, `approve(id, **params)`, `reject(id, **params)` | `/v1/approvals` |
+| `opus.notification_routes` | `create(**params)`, `list(**params)`, `retrieve(id)`, `update(id, **params)`, `delete(id)` | `/v1/notification_routes` |
+| `opus.team` | `members.list(**params)`, `channels.create/list/retrieve/update`, `channels.list_members(id)`, `channels.add_member(id, **params)`, `channels.remove_member(id, member)`, `messages.create(channel_id, **params)`, `messages.list(channel_id, **params)`, `channels.mark_read(id, **params)`, `messages.retrieve/update/delete`, `messages.list_replies(id, **params)`, `messages.choose(id, **params)`, `messages.add_reaction(id, **params)`, `messages.remove_reaction(id, name)`, `mentions.list(**params)`, `digest_subscriptions.create/list/retrieve/update/delete` | `/v1/team/...` |
+| `opus.tasks` | `create(**params)`, `list(**params)`, `retrieve(id)`, `update(id, **params)`, `delete(id)`, `merge(id, **params)`, `list_comments(id, **params)`, `add_comment(id, **params)`, `list_activity(id, **params)` | `/v1/tasks` |
+| `opus.task_states` | `list(**params)`, `create(**params)`, `update(id, **params)`, `delete(id)` | `/v1/task_states` |
 | `opus.connect.sessions` | `create(**params)`, `retrieve(id)` | `/v1/connect/sessions` |
 | `opus.ebarimt` | `create_merchant(**params)`, `list_merchants(**params)`, `retrieve_merchant(id)`, `create_merchant_verification(id, **params)` (DAN), `taxpayer(reg_no)`, `issue_receipt(**params)`, `list_receipts(**params)`, `retrieve_receipt(id)`, `void_receipt(id)`, `cancel_void_request(id)` | `/v1/ebarimt/...` |
-| `opus.ai` | `list_models()`, `create_chat_completion(**params)` (answers whole; stream with the OpenAI SDK), `create_embeddings(**params)`, `provider_keys.create/list/retrieve/update/delete`, `token_caps.list/retrieve/set`, `agents.create/list/retrieve/update/delete/list_runs`, `agent_runs.retrieve` (hosted agents) | `/v1/ai/...` |
+| `opus.ai` | `list_models()`, `create_chat_completion(**params)` (answers whole; stream with the OpenAI SDK), `create_embeddings(**params)`, `provider_keys.create/list/retrieve/update/delete`, `token_caps.list/retrieve/set`, `agents.create/list/retrieve/update/delete/list_runs`, `agent_runs.retrieve` (hosted agents), `agents.create_schedule/list_schedules`, `agent_schedules.retrieve/update/delete`, `agents.list_suggestions`, `agent_suggestions.retrieve/accept/dismiss`, `agents.employ(id, **params)`, `memories.create/list/retrieve/update/delete/decide` | `/v1/ai/...` |
 | `opus.knowledge` | `bases.create/list/retrieve/update/delete`, `bases.search(base_id, **params)`, `documents.create(base_id, **params)`, `documents.list/retrieve/reindex/delete` | `/v1/knowledge/...` |
 | `opus.protocols` | `list(**params)`, `update(protocol, **params)` | `/v1/protocols` |
 | `opus.connections` | `list(**params)` | `/v1/connections` |
 | `opus.widgets` | `create(**params)`, `list(**params)`, `retrieve(id)`, `update(id, **params)`, `delete(id)` | `/v1/widgets` |
 | `opus.email` | `create_inbox(**params)`, `create_domain(**params)`, `list_domains(**params)`, `retrieve_domain(id)`, `verify_domain(id)`, `delete_domain(id)` | `/v1/email/domains`, `POST /v1/accounts/email` |
 | `opus.conversations` | `list(**params)`, `retrieve(id)`, `mark_read(id)` | `/v1/conversations` |
+| `opus.contacts` | `list(**params)`, `retrieve(id)`, `update(id, **params)`, `delete(id)`, `add_tags(id, **params)`, `remove_tag(id, tag)`, `bulk_tag(**params)`, `list_subscriptions(id)`, `set_subscriptions(id, **params)`, `list_notes(id, **params)`, `create_note(id, **params)`, `delete_note(id, note_id)`, `imports.create/retrieve` | `/v1/contacts` |
 | `opus.messages` | `create(**params)`, `send(conversation_id, **params)`, `retrieve(id)`, `list(conversation_id, **params)`, `wait_for(id, ...)`, `send_and_wait(conversation_id, ..., **params)` | `POST /v1/messages`, `/v1/conversations/{id}/messages`, `/v1/messages/{id}` |
 | `opus.test_helpers` | `simulate_message(**params)`, `simulate_comment(**params)`, `simulate_lead(**params)`, `simulate_inbound_sms(**params)`, `disconnect_account(id)`, `reconnect_account(id)` (an `opus_test_` key only; the sender, `from` in the API, is `from_=`) | `/v1/test_helpers/...` |
 | `opus.sandbox` | `claim(**params)` | `POST /v1/sandbox/claim` |
@@ -208,6 +214,33 @@ for conversation in opus.conversations.list(account_id=bot.id):
 
 queued = opus.messages.send("conv_...", text="Your order is ready.")
 print(queued.id, queued.status)  # "queued": see "Asynchronous operations"
+```
+
+### Team chat, tasks and agent schedules
+
+The people and hosted agents of a workspace talk in channels, threads and direct messages, and share a task board.
+Mentions are written in the text as `<@usr_...>` and `<@agt_...>`. No `team_message.*` event carries the text: read
+the message when one arrives.
+
+```python
+members = opus.team.members.list(workspace_id="ws_...").data
+channel = opus.team.channels.create(workspace_id="ws_...", kind="public", name="support")
+root = opus.team.messages.create(channel.id, text="<@agt_...> can you check order 1042?")
+for reply in opus.team.messages.list_replies(root.id):
+    print(reply.author, reply.text)
+
+task = opus.tasks.create(workspace_id="ws_...", title="Refund order 1042", assignee="agt_...")
+opus.tasks.add_comment(task.id, text="<@usr_...> refunded.")
+opus.tasks.update(task.id, state_category="done")  # a done or canceled state closes it
+
+# A hosted agent with a `schedule` trigger runs on each cron slot for its target contacts.
+opus.ai.agents.create_schedule(
+    "agt_...",
+    cron="0 9 * * 1",
+    timezone="Asia/Ulaanbaatar",
+    target={"type": "segment", "segment_id": "seg_..."},
+    prompt="Remind them of their open order.",
+)
 ```
 
 ### Posts and comments
@@ -632,6 +665,7 @@ so its models always match what the API returns, whatever your organization's de
 
 | SDK | API version (`Opus-Version`) |
 |---|---|
+| 0.2.x | `2026-12-01` |
 | 0.1.x | `2026-12-01` |
 
 The SDK follows semantic versioning on its own schedule:

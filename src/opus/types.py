@@ -6,6 +6,8 @@ takes. Members are snake_case, as on the wire. The names match the TypeScript SD
 
 from __future__ import annotations
 
+from typing_extensions import TypedDict
+
 from ._base import RequestOptions
 from ._events import Event, UnknownEvent
 from ._generated import events as _events
@@ -18,12 +20,16 @@ from ._generated.models import (
     AccountLink,
     AdInsightList,
     AdObject,
+    AgentApprovalStats,
     AgentCall,
     AgentControls,
     AgentEval,
     AgentEvalRun,
     AgentIdentity,
+    AgentMemory,
     AgentRun,
+    AgentSchedule,
+    AgentSuggestion,
     AIModel,
     AIModelList,
     AIProviderKey,
@@ -34,6 +40,8 @@ from ._generated.models import (
     AnalyticsBroadcastBucketList,
     AnalyticsMessageBucket,
     AnalyticsMessageBucketList,
+    AnalyticsOutcomeBucket,
+    AnalyticsOutcomeBucketList,
     AnalyticsProtocolBucket,
     AnalyticsProtocolBucketList,
     AnalyticsRequestBucket,
@@ -44,6 +52,7 @@ from ._generated.models import (
     ApiKey,
     ApiKeyPreset,
     ApiKeyPresetList,
+    Approval,
     AuditEntry,
     Automation,
     AutomationAction,
@@ -73,16 +82,21 @@ from ._generated.models import (
     ContactField,
     ContactIdentity,
     ContactImport,
+    ContactNote,
     ContactSubscription,
     ContactSubscriptionList,
     Conversation,
     ConversationContext,
     ConversationHandoff,
     ConversationHandoffResult,
+    ConversationOutcome,
+    ConversationOutcomeResult,
     ConversionEvent,
     CreatedApiKey,
     CreatedConnectSession,
     CreatedWebhookEndpoint,
+    DeletedContact,
+    DigestSubscription,
     EbarimtMerchant,
     EbarimtMerchantVerification,
     EbarimtReceipt,
@@ -114,6 +128,7 @@ from ._generated.models import (
     MessengerLibraryTemplate,
     MessengerTemplate,
     MetricList,
+    NotificationRoute,
     Organization,
     PlatformLead,
     PlatformPost,
@@ -133,6 +148,24 @@ from ._generated.models import (
     SmsOptOut,
     SmsOtp,
     SmsSenderList,
+    Task,
+    TaskActivity,
+    TaskChange,
+    TaskComment,
+    TaskSource,
+    TaskState,
+    TaskStateList,
+    TeamAttachment,
+    TeamChannel,
+    TeamChannelMember,
+    TeamChannelMemberList,
+    TeamMember,
+    TeamMemberList,
+    TeamMention,
+    TeamMessage,
+    TeamReaction,
+    TeamReactionSummary,
+    TeamRef,
     ThreadsReply,
     ThreadsReplyJob,
     ThreadsReplyVisibility,
@@ -150,6 +183,7 @@ from ._generated.models import (
     WhatsAppTemplate,
     Widget,
     Workspace,
+    WorkspaceOutcomeRules,
 )
 from ._response import APIResponse, RateLimit
 
@@ -158,6 +192,7 @@ ApiKeyListParams = _p.ListApiKeysQuery
 
 WorkspaceCreateParams = _p.CreateWorkspaceParams
 WorkspaceListParams = _p.ListWorkspacesQuery
+WorkspaceUpdateParams = _p.UpdateWorkspaceParams
 
 WebhookEndpointCreateParams = _p.CreateWebhookEndpointParams
 WebhookEndpointListParams = _p.ListWebhookEndpointsQuery
@@ -174,6 +209,7 @@ AnalyticsMessagesParams = _p.ListAnalyticsMessagesQuery
 AnalyticsWebhooksParams = _p.ListAnalyticsWebhooksQuery
 AnalyticsAutomationsParams = _p.ListAnalyticsAutomationsQuery
 AnalyticsBroadcastsParams = _p.ListAnalyticsBroadcastsQuery
+AnalyticsOutcomesParams = _p.ListAnalyticsOutcomesQuery
 AnalyticsProtocolsParams = _p.ListAnalyticsProtocolsQuery
 ProtocolListParams = _p.ListProtocolsQuery
 ProtocolUpdateParams = _p.UpdateProtocolParams
@@ -237,6 +273,8 @@ ContactUpdateParams = _p.UpdateContactParams
 ContactAddTagsParams = _p.AddContactTagsParams
 ContactBulkTagParams = _p.BulkTagContactsParams
 ContactSubscriptionsSetParams = _p.SetContactSubscriptionsParams
+ContactNoteCreateParams = _p.CreateContactNoteParams
+ContactNoteListParams = _p.ListContactNotesQuery
 ContactFieldCreateParams = _p.CreateContactFieldParams
 ContactFieldUpdateParams = _p.UpdateContactFieldParams
 ContactFieldListParams = _p.ListContactFieldsQuery
@@ -267,6 +305,50 @@ BroadcastCreateParams = _p.CreateBroadcastParams
 BroadcastListParams = _p.ListBroadcastsQuery
 BroadcastRecipientListParams = _p.ListBroadcastRecipientsQuery
 
+# Approvals (A1): the filters and the bodies of a decision.
+ApprovalListParams = _p.ListApprovalsQuery
+ApprovalApproveParams = _p.ApproveApprovalParams
+ApprovalRejectParams = _p.RejectApprovalParams
+
+# Notification routes (A4): Slack and Teams channels for approval and handoff cards.
+NotificationRouteCreateParams = _p.CreateNotificationRouteParams
+NotificationRouteUpdateParams = _p.UpdateNotificationRouteParams
+NotificationRouteListParams = _p.ListNotificationRoutesQuery
+
+# Team chat (A5 T1): members, channels, messages and mentions.
+TeamMemberListParams = _p.ListTeamMembersQuery
+TeamChannelCreateParams = _p.CreateTeamChannelParams
+TeamChannelUpdateParams = _p.UpdateTeamChannelParams
+TeamChannelListParams = _p.ListTeamChannelsQuery
+TeamChannelMemberAddParams = _p.AddTeamChannelMemberParams
+TeamMessageCreateParams = _p.PostTeamMessageParams
+TeamMessageUpdateParams = _p.EditTeamMessageParams
+TeamCardChooseParams = _p.ChooseTeamCardParams
+TeamMessageListParams = _p.ListTeamMessagesQuery
+TeamReplyListParams = _p.ListTeamRepliesQuery
+TeamMentionListParams = _p.ListTeamMentionsQuery
+TeamAttachmentParams = _p.TeamAttachment
+TeamReactionAddParams = _p.AddTeamReactionParams
+TeamChannelReadParams = _p.MarkTeamChannelReadParams
+
+# Daily digests (A5 T5): a person's subscription per workspace.
+DigestSubscriptionCreateParams = _p.CreateDigestSubscriptionParams
+DigestSubscriptionUpdateParams = _p.UpdateDigestSubscriptionParams
+DigestSubscriptionListParams = _p.ListDigestSubscriptionsQuery
+
+# Task board (A5 T3): tasks, comments, history and the board's states.
+TaskCreateParams = _p.CreateTaskParams
+TaskUpdateParams = _p.UpdateTaskParams
+TaskMergeParams = _p.MergeTaskParams
+TaskListParams = _p.ListTasksQuery
+TaskSourceParams = _p.TaskSourceInput
+TaskCommentCreateParams = _p.AddTaskCommentParams
+TaskCommentListParams = _p.ListTaskCommentsQuery
+TaskActivityListParams = _p.ListTaskActivityQuery
+TaskStateCreateParams = _p.CreateTaskStateParams
+TaskStateUpdateParams = _p.UpdateTaskStateParams
+TaskStateListParams = _p.ListTaskStatesQuery
+
 # Chat forms (F1): the bodies and filters.
 FormCreateParams = _p.CreateFormParams
 FormUpdateParams = _p.UpdateFormParams
@@ -286,11 +368,35 @@ KnowledgeSearchParams = _p.KnowledgeSearchParams
 # Hosted agents (AG1, AG3): the bodies and filters.
 HostedAgentCreateParams = _p.CreateHostedAgentParams
 HostedAgentUpdateParams = _p.UpdateHostedAgentParams
+HostedAgentEmployParams = _p.EmployHostedAgentParams
 HostedAgentListParams = _p.ListHostedAgentsQuery
 AgentRunListParams = _p.ListHostedAgentRunsQuery
+AgentApprovalStatsParams = _p.GetHostedAgentApprovalStatsQuery
 AgentEvalCreateParams = _p.CreateAgentEvalParams
 AgentEvalListParams = _p.ListAgentEvalsQuery
 AgentEvalRunListParams = _p.ListAgentEvalRunsQuery
+
+# Hosted agent schedules and suggestions (A3).
+AgentScheduleCreateParams = _p.CreateAgentScheduleParams
+AgentScheduleUpdateParams = _p.UpdateAgentScheduleParams
+AgentScheduleTargetParams = _p.AgentScheduleTargetParams
+AgentScheduleListParams = _p.ListAgentSchedulesQuery
+AgentSuggestionListParams = _p.ListAgentSuggestionsQuery
+
+# Agent memory (A5 T5): proposals for review, then active and pinned memories.
+AgentMemoryCreateParams = _p.CreateAgentMemoryParams
+AgentMemoryUpdateParams = _p.UpdateAgentMemoryParams
+AgentMemoryDecideParams = _p.DecideAgentMemoryParams
+AgentMemoryListParams = _p.ListAgentMemoriesQuery
+
+
+class AgentSuggestionAcceptParams(TypedDict, total=False):
+    """The body of `ai.agent_suggestions.accept()`: declared inline by the API, so not generated."""
+
+    eval_id: str
+    """For an `eval_case`: the eval set (`agteval_...`) of the agent to add it to."""
+
+
 # The agent channel (AC1, PR3): identities and calls.
 AgentIdentityCreateParams = _p.CreateAgentIdentityParams
 AgentIdentityUpdateParams = _p.UpdateAgentIdentityParams
@@ -299,6 +405,7 @@ AgentCallCreateParams = _p.CreateAgentCallParams
 
 HandoffParams = _p.HandoffParams
 ResumeConversationParams = _p.ResumeConversationParams
+ResolveConversationParams = _p.ResolveConversationParams
 MessageRejectParams = _p.RejectMessageParams
 ReplyTokenCreateParams = _p.CreateReplyTokenParams
 AgentsPauseParams = _p.PauseAgentsParams
@@ -391,6 +498,8 @@ __all__ = [
     "AdObjectUpdateParams",
     "AdSetCreateParams",
     "AdSetListParams",
+    "AgentApprovalStats",
+    "AgentApprovalStatsParams",
     "AgentCall",
     "AgentCallCreateParams",
     "AgentControls",
@@ -403,8 +512,21 @@ __all__ = [
     "AgentIdentityCreateParams",
     "AgentIdentityListParams",
     "AgentIdentityUpdateParams",
+    "AgentMemory",
+    "AgentMemoryCreateParams",
+    "AgentMemoryDecideParams",
+    "AgentMemoryListParams",
+    "AgentMemoryUpdateParams",
     "AgentRun",
     "AgentRunListParams",
+    "AgentSchedule",
+    "AgentScheduleCreateParams",
+    "AgentScheduleListParams",
+    "AgentScheduleTargetParams",
+    "AgentScheduleUpdateParams",
+    "AgentSuggestion",
+    "AgentSuggestionAcceptParams",
+    "AgentSuggestionListParams",
     "AgentsPauseParams",
     "AnalyticsAutomationBucket",
     "AnalyticsAutomationBucketList",
@@ -415,6 +537,9 @@ __all__ = [
     "AnalyticsMessageBucket",
     "AnalyticsMessageBucketList",
     "AnalyticsMessagesParams",
+    "AnalyticsOutcomeBucket",
+    "AnalyticsOutcomeBucketList",
+    "AnalyticsOutcomesParams",
     "AnalyticsProtocolBucket",
     "AnalyticsProtocolBucketList",
     "AnalyticsProtocolsParams",
@@ -431,6 +556,10 @@ __all__ = [
     "ApiKeyListParams",
     "ApiKeyPreset",
     "ApiKeyPresetList",
+    "Approval",
+    "ApprovalApproveParams",
+    "ApprovalListParams",
+    "ApprovalRejectParams",
     "AuditEntry",
     "AuditListParams",
     "Automation",
@@ -490,6 +619,9 @@ __all__ = [
     "ContactImport",
     "ContactImportCreateParams",
     "ContactListParams",
+    "ContactNote",
+    "ContactNoteCreateParams",
+    "ContactNoteListParams",
     "ContactSubscription",
     "ContactSubscriptionList",
     "ContactSubscriptionsSetParams",
@@ -500,12 +632,19 @@ __all__ = [
     "ConversationHandoff",
     "ConversationHandoffResult",
     "ConversationListParams",
+    "ConversationOutcome",
+    "ConversationOutcomeResult",
     "ConversationUpdateParams",
     "ConversionEvent",
     "ConversionEventSendParams",
     "CreatedApiKey",
     "CreatedConnectSession",
     "CreatedWebhookEndpoint",
+    "DeletedContact",
+    "DigestSubscription",
+    "DigestSubscriptionCreateParams",
+    "DigestSubscriptionListParams",
+    "DigestSubscriptionUpdateParams",
     "DiscordBotConnectParams",
     "EbarimtMerchant",
     "EbarimtMerchantCreateParams",
@@ -542,6 +681,7 @@ __all__ = [
     "HandoffParams",
     "HostedAgent",
     "HostedAgentCreateParams",
+    "HostedAgentEmployParams",
     "HostedAgentListParams",
     "HostedAgentUpdateParams",
     "KnowledgeBase",
@@ -582,6 +722,10 @@ __all__ = [
     "MessengerTemplateLibraryListParams",
     "MessengerTemplateListParams",
     "MetricList",
+    "NotificationRoute",
+    "NotificationRouteCreateParams",
+    "NotificationRouteListParams",
+    "NotificationRouteUpdateParams",
     "Organization",
     "PlatformLead",
     "PlatformPost",
@@ -603,6 +747,7 @@ __all__ = [
     "ReplyTokenCreateParams",
     "RequestListParams",
     "RequestOptions",
+    "ResolveConversationParams",
     "ResumeConversationParams",
     "Sandbox",
     "SandboxClaim",
@@ -634,6 +779,49 @@ __all__ = [
     "SmsOtpVerifyParams",
     "SmsSendParams",
     "SmsSenderList",
+    "Task",
+    "TaskActivity",
+    "TaskActivityListParams",
+    "TaskChange",
+    "TaskComment",
+    "TaskCommentCreateParams",
+    "TaskCommentListParams",
+    "TaskCreateParams",
+    "TaskListParams",
+    "TaskMergeParams",
+    "TaskSource",
+    "TaskSourceParams",
+    "TaskState",
+    "TaskStateCreateParams",
+    "TaskStateList",
+    "TaskStateListParams",
+    "TaskStateUpdateParams",
+    "TaskUpdateParams",
+    "TeamAttachment",
+    "TeamAttachmentParams",
+    "TeamCardChooseParams",
+    "TeamChannel",
+    "TeamChannelCreateParams",
+    "TeamChannelListParams",
+    "TeamChannelMember",
+    "TeamChannelMemberAddParams",
+    "TeamChannelMemberList",
+    "TeamChannelReadParams",
+    "TeamChannelUpdateParams",
+    "TeamMember",
+    "TeamMemberList",
+    "TeamMemberListParams",
+    "TeamMention",
+    "TeamMentionListParams",
+    "TeamMessage",
+    "TeamMessageCreateParams",
+    "TeamMessageListParams",
+    "TeamMessageUpdateParams",
+    "TeamReaction",
+    "TeamReactionAddParams",
+    "TeamReactionSummary",
+    "TeamRef",
+    "TeamReplyListParams",
     "TeamsBotConnectParams",
     "TelegramBotConnectParams",
     "ThreadsMentionListParams",
@@ -674,5 +862,7 @@ __all__ = [
     "Workspace",
     "WorkspaceCreateParams",
     "WorkspaceListParams",
+    "WorkspaceOutcomeRules",
+    "WorkspaceUpdateParams",
 ]
 __all__ += _events.__all__

@@ -22,7 +22,15 @@ from ...types import (
 from ..pagination import AsyncPage
 from ..transport import AsyncTransport
 from ._resource import AsyncAPIResource
-from .hosted_agents import AsyncAgentEvalRuns, AsyncAgentEvals, AsyncAgentRuns, AsyncHostedAgents
+from .hosted_agents import (
+    AsyncAgentEvalRuns,
+    AsyncAgentEvals,
+    AsyncAgentRuns,
+    AsyncAgentSchedules,
+    AsyncAgentSuggestions,
+    AsyncHostedAgents,
+)
+from .memories import AsyncAgentMemories
 
 
 class AsyncAIProviderKeys(AsyncAPIResource):
@@ -103,6 +111,12 @@ class AsyncAI(AsyncAPIResource):
         """The eval sets of the hosted agents and their runs."""
         self.agent_eval_runs = AsyncAgentEvalRuns(transport)
         """The runs of the eval sets, with each question's result."""
+        self.agent_schedules = AsyncAgentSchedules(transport)
+        """The schedules of the hosted agents (`/v1/ai/agent_schedules`)."""
+        self.agent_suggestions = AsyncAgentSuggestions(transport)
+        """The suggestions of the hosted agents' daily review, accepted or dismissed."""
+        self.memories = AsyncAgentMemories(transport)
+        """What the hosted agents and workspaces remember: proposals for review, then active and pinned memories."""
 
     async def list_models(self, *, request_options: RequestOptions | None = None) -> AIModelList:
         """Every model with whether this key can call it now (`available`)."""

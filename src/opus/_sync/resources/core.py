@@ -24,6 +24,7 @@ from ...types import (
     Workspace,
     WorkspaceCreateParams,
     WorkspaceListParams,
+    WorkspaceUpdateParams,
 )
 from ..pagination import Page
 from ._resource import APIResource
@@ -44,6 +45,19 @@ class Workspaces(APIResource):
 
     def retrieve(self, workspace_id: str, /, *, request_options: RequestOptions | None = None) -> Workspace:
         return self._call("getWorkspace", Workspace, path={"id": workspace_id}, request_options=request_options)
+
+    def update(
+        self,
+        workspace_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[WorkspaceUpdateParams],
+    ) -> Workspace:
+        """Sets the workspace's `outcome_rules` (hours, no defaults; `None` turns them off)."""
+        return self._call(
+            "updateWorkspace", Workspace, path={"id": workspace_id}, body=params, request_options=request_options
+        )
 
     def list(
         self, *, request_options: RequestOptions | None = None, **params: Unpack[WorkspaceListParams]
