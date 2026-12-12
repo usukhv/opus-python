@@ -25,7 +25,15 @@ from ...types import (
 from ..pagination import Page
 from ..transport import Transport
 from ._resource import APIResource
-from .hosted_agents import AgentEvalRuns, AgentEvals, AgentRuns, HostedAgents
+from .hosted_agents import (
+    AgentEvalRuns,
+    AgentEvals,
+    AgentRuns,
+    AgentSchedules,
+    AgentSuggestions,
+    HostedAgents,
+)
+from .memories import AgentMemories
 
 
 class AIProviderKeys(APIResource):
@@ -106,6 +114,12 @@ class AI(APIResource):
         """The eval sets of the hosted agents and their runs."""
         self.agent_eval_runs = AgentEvalRuns(transport)
         """The runs of the eval sets, with each question's result."""
+        self.agent_schedules = AgentSchedules(transport)
+        """The schedules of the hosted agents (`/v1/ai/agent_schedules`)."""
+        self.agent_suggestions = AgentSuggestions(transport)
+        """The suggestions of the hosted agents' daily review, accepted or dismissed."""
+        self.memories = AgentMemories(transport)
+        """What the hosted agents and workspaces remember: proposals for review, then active and pinned memories."""
 
     def list_models(self, *, request_options: RequestOptions | None = None) -> AIModelList:
         """Every model with whether this key can call it now (`available`)."""

@@ -27,6 +27,7 @@ from .resources.accounts import Accounts, Connect
 from .resources.agent_channel import AgentCalls, AgentIdentities
 from .resources.agents import Agents, ReplyTokens
 from .resources.ai import AI
+from .resources.approvals import Approvals
 from .resources.automations import Automations
 from .resources.billing import Billing
 from .resources.broadcasts import Broadcasts
@@ -39,8 +40,11 @@ from .resources.forms import FormResponses, Forms, FormSessions
 from .resources.inbox import ContactFields, Contacts, Conversations, Messages, Segments
 from .resources.knowledge import Knowledge
 from .resources.meta import Meta
+from .resources.notification_routes import NotificationRoutes
 from .resources.protocols import Connections, Protocols
 from .resources.sms import Sms
+from .resources.tasks import Tasks, TaskStates
+from .resources.team import Team
 from .resources.test_mode import Sandbox, TestHelpers
 from .resources.webhooks import Webhooks
 from .transport import Transport
@@ -128,6 +132,16 @@ class Opus:
         self.segments = Segments(transport)
         self.automations = Automations(transport)
         self.broadcasts = Broadcasts(transport)
+        self.approvals = Approvals(transport)
+        """What waits for a person (a draft, a broadcast, a void) in one list, approved or rejected in one place."""
+        self.notification_routes = NotificationRoutes(transport)
+        """Slack and Teams channels that get a workspace's approval and handoff cards."""
+        self.team = Team(transport)
+        """A workspace's team chat: people and hosted agents in channels, threads and direct messages."""
+        self.tasks = Tasks(transport)
+        """A workspace's task board for people and hosted agents, with comments and history."""
+        self.task_states = TaskStates(transport)
+        """The states (columns) of the task boards."""
         self.forms = Forms(transport)
         self.form_sessions = FormSessions(transport)
         self.form_responses = FormResponses(transport)

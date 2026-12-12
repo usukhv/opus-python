@@ -16,6 +16,8 @@ from ...types import (
     AnalyticsBroadcastsParams,
     AnalyticsMessageBucketList,
     AnalyticsMessagesParams,
+    AnalyticsOutcomeBucketList,
+    AnalyticsOutcomesParams,
     AnalyticsProtocolBucketList,
     AnalyticsProtocolsParams,
     AnalyticsRequestBucketList,
@@ -111,6 +113,15 @@ class Analytics(APIResource):
         """
         return self._call(
             "listAnalyticsBroadcasts", AnalyticsBroadcastBucketList, query=params, request_options=request_options
+        )
+
+    def outcomes(
+        self, *, request_options: RequestOptions | None = None, **params: Unpack[AnalyticsOutcomesParams]
+    ) -> AnalyticsOutcomeBucketList:
+        """Conversation outcomes per bucket: resolved and handed off by who, abandoned, reopened, their rates and
+        the resolutions' cost per currency."""
+        return self._call(
+            "listAnalyticsOutcomes", AnalyticsOutcomeBucketList, query=params, request_options=request_options
         )
 
     def protocols(

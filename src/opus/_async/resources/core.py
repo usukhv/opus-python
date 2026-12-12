@@ -21,6 +21,7 @@ from ...types import (
     Workspace,
     WorkspaceCreateParams,
     WorkspaceListParams,
+    WorkspaceUpdateParams,
 )
 from ..pagination import AsyncPage
 from ._resource import AsyncAPIResource
@@ -41,6 +42,19 @@ class AsyncWorkspaces(AsyncAPIResource):
 
     async def retrieve(self, workspace_id: str, /, *, request_options: RequestOptions | None = None) -> Workspace:
         return await self._call("getWorkspace", Workspace, path={"id": workspace_id}, request_options=request_options)
+
+    async def update(
+        self,
+        workspace_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[WorkspaceUpdateParams],
+    ) -> Workspace:
+        """Sets the workspace's `outcome_rules` (hours, no defaults; `None` turns them off)."""
+        return await self._call(
+            "updateWorkspace", Workspace, path={"id": workspace_id}, body=params, request_options=request_options
+        )
 
     async def list(
         self, *, request_options: RequestOptions | None = None, **params: Unpack[WorkspaceListParams]

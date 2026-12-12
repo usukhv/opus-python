@@ -6,6 +6,8 @@ from typing_extensions import Unpack
 
 from ..._base import RequestOptions
 from ...types import (
+    AgentApprovalStats,
+    AgentApprovalStatsParams,
     AgentEval,
     AgentEvalCreateParams,
     AgentEvalListParams,
@@ -13,8 +15,16 @@ from ...types import (
     AgentEvalRunListParams,
     AgentRun,
     AgentRunListParams,
+    AgentSchedule,
+    AgentScheduleCreateParams,
+    AgentScheduleListParams,
+    AgentScheduleUpdateParams,
+    AgentSuggestion,
+    AgentSuggestionAcceptParams,
+    AgentSuggestionListParams,
     HostedAgent,
     HostedAgentCreateParams,
+    HostedAgentEmployParams,
     HostedAgentListParams,
     HostedAgentUpdateParams,
 )
@@ -54,6 +64,19 @@ class AsyncHostedAgents(AsyncAPIResource):
             "updateHostedAgent", HostedAgent, path={"id": agent_id}, body=params, request_options=request_options
         )
 
+    async def employ(
+        self,
+        agent_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[HostedAgentEmployParams],
+    ) -> HostedAgent:
+        """Pauses, resumes or dismisses an AI employee; a dismissed agent stays dismissed."""
+        return await self._call(
+            "employHostedAgent", HostedAgent, path={"id": agent_id}, body=params, request_options=request_options
+        )
+
     async def delete(self, agent_id: str, /, *, request_options: RequestOptions | None = None) -> HostedAgent:
         """Deletes the agent and revokes its key; its runs stay until their retention ends."""
         return await self._call(
@@ -71,6 +94,24 @@ class AsyncHostedAgents(AsyncAPIResource):
         """Pages the agent's runs, newest first, without their steps."""
         return await self._page(
             "listHostedAgentRuns", AgentRun, path={"id": agent_id}, query=params, request_options=request_options
+        )
+
+    async def approval_stats(
+        self,
+        agent_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[AgentApprovalStatsParams],
+    ) -> AgentApprovalStats:
+        """Counts P3's decisions per topic since `since` (30 days by default) and how many scored replies
+        `threshold` would have sent."""
+        return await self._call(
+            "getHostedAgentApprovalStats",
+            AgentApprovalStats,
+            path={"id": agent_id},
+            query=params,
+            request_options=request_options,
         )
 
     async def create_eval(
@@ -97,6 +138,51 @@ class AsyncHostedAgents(AsyncAPIResource):
         """Pages the agent's eval sets, newest first."""
         return await self._page(
             "listAgentEvals", AgentEval, path={"id": agent_id}, query=params, request_options=request_options
+        )
+
+    async def create_schedule(
+        self,
+        agent_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[AgentScheduleCreateParams],
+    ) -> AgentSchedule:
+        """Stores a schedule of an agent whose `triggers` hold `schedule`: a five field `cron` in an IANA `timezone`,
+        the contacts each slot runs for (`target`) and the task each run carries (`prompt`). At most 20 per agent."""
+        return await self._call(
+            "createAgentSchedule", AgentSchedule, path={"id": agent_id}, body=params, request_options=request_options
+        )
+
+    async def list_schedules(
+        self,
+        agent_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[AgentScheduleListParams],
+    ) -> AsyncPage[AgentSchedule]:
+        """Pages the agent's schedules, newest first."""
+        return await self._page(
+            "listAgentSchedules", AgentSchedule, path={"id": agent_id}, query=params, request_options=request_options
+        )
+
+    async def list_suggestions(
+        self,
+        agent_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[AgentSuggestionListParams],
+    ) -> AsyncPage[AgentSuggestion]:
+        """Pages the suggestions of the agent's daily review, newest first: `guidance`, `eval_case` and
+        `knowledge_gap` from the drafts people edited or rejected; filter by `status`."""
+        return await self._page(
+            "listAgentSuggestions",
+            AgentSuggestion,
+            path={"id": agent_id},
+            query=params,
+            request_options=request_options,
         )
 
 
@@ -142,3 +228,73 @@ class AsyncAgentEvalRuns(AsyncAPIResource):
 
     async def retrieve(self, run_id: str, /, *, request_options: RequestOptions | None = None) -> AgentEvalRun:
         return await self._call("getAgentEvalRun", AgentEvalRun, path={"id": run_id}, request_options=request_options)
+
+
+class AsyncAgentSchedules(AsyncAPIResource):
+    """The schedules of the hosted agents (`/v1/ai/agent_schedules`)."""
+
+    async def retrieve(self, schedule_id: str, /, *, request_options: RequestOptions | None = None) -> AgentSchedule:
+        return await self._call(
+            "getAgentSchedule", AgentSchedule, path={"id": schedule_id}, request_options=request_options
+        )
+
+    async def update(
+        self,
+        schedule_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[AgentScheduleUpdateParams],
+    ) -> AgentSchedule:
+        """Changes the members sent; a change sets the next slot from now (`enabled=False` clears it), `target` is
+        replaced whole."""
+        return await self._call(
+            "updateAgentSchedule",
+            AgentSchedule,
+            path={"id": schedule_id},
+            body=params,
+            request_options=request_options,
+        )
+
+    async def delete(self, schedule_id: str, /, *, request_options: RequestOptions | None = None) -> AgentSchedule:
+        """Deletes the schedule; its runs stay until their retention ends."""
+        return await self._call(
+            "deleteAgentSchedule", AgentSchedule, path={"id": schedule_id}, request_options=request_options
+        )
+
+
+class AsyncAgentSuggestions(AsyncAPIResource):
+    """The suggestions of the hosted agents' daily review, accepted or dismissed."""
+
+    async def retrieve(
+        self, suggestion_id: str, /, *, request_options: RequestOptions | None = None
+    ) -> AgentSuggestion:
+        """One suggestion; an open `guidance` one with `instructions` before and after accepting it."""
+        return await self._call(
+            "getAgentSuggestion", AgentSuggestion, path={"id": suggestion_id}, request_options=request_options
+        )
+
+    async def accept(
+        self,
+        suggestion_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[AgentSuggestionAcceptParams],
+    ) -> AgentSuggestion:
+        """Accepts an open suggestion: `guidance` adds its text to the agent's instructions, `eval_case` adds its
+        question to the eval set `eval_id` (else to the agent's set "From suggestions"), `knowledge_gap` changes
+        nothing."""
+        return await self._call(
+            "acceptAgentSuggestion",
+            AgentSuggestion,
+            path={"id": suggestion_id},
+            body=params,
+            request_options=request_options,
+        )
+
+    async def dismiss(self, suggestion_id: str, /, *, request_options: RequestOptions | None = None) -> AgentSuggestion:
+        """Dismisses an open suggestion; nothing else changes."""
+        return await self._call(
+            "dismissAgentSuggestion", AgentSuggestion, path={"id": suggestion_id}, request_options=request_options
+        )

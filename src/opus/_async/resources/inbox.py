@@ -21,6 +21,9 @@ from ...types import (
     ContactImport,
     ContactImportCreateParams,
     ContactListParams,
+    ContactNote,
+    ContactNoteCreateParams,
+    ContactNoteListParams,
     ContactSubscriptionList,
     ContactSubscriptionsSetParams,
     ContactUpdateParams,
@@ -29,7 +32,10 @@ from ...types import (
     ConversationContextParams,
     ConversationHandoffResult,
     ConversationListParams,
+    ConversationOutcome,
+    ConversationOutcomeResult,
     ConversationUpdateParams,
+    DeletedContact,
     HandoffParams,
     Message,
     MessageApproveParams,
@@ -37,6 +43,7 @@ from ...types import (
     MessageListParams,
     MessageRejectParams,
     MessageSendParams,
+    ResolveConversationParams,
     ResumeConversationParams,
     Segment,
     SegmentContactListParams,
@@ -147,6 +154,44 @@ class AsyncConversations(AsyncAPIResource):
             request_options=request_options,
         )
 
+    async def outcome(
+        self, conversation_id: str, /, *, request_options: RequestOptions | None = None
+    ) -> ConversationOutcome:
+        """The conversation's outcome: `open`, `resolved`, `handed_off` or `abandoned`, who set it (`agent`, `human`,
+        `rule`), how often it was reopened and, once resolved, the resolve's `note` and `resolution_cost`."""
+        return await self._call(
+            "getConversationOutcome", ConversationOutcome, path={"id": conversation_id}, request_options=request_options
+        )
+
+    async def resolve(
+        self,
+        conversation_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[ResolveConversationParams],
+    ) -> ConversationOutcomeResult:
+        """Marks the conversation resolved (`outcome_by` `agent` for agent keys, `human` for others) and emits
+        `conversation.resolved`. The person's next message reopens it."""
+        return await self._call(
+            "resolveConversation",
+            ConversationOutcomeResult,
+            path={"id": conversation_id},
+            body=params,
+            request_options=request_options,
+        )
+
+    async def reopen(
+        self, conversation_id: str, /, *, request_options: RequestOptions | None = None
+    ) -> ConversationOutcomeResult:
+        """Opens a resolved or abandoned conversation again, counted in `reopened_count`."""
+        return await self._call(
+            "reopenConversation",
+            ConversationOutcomeResult,
+            path={"id": conversation_id},
+            request_options=request_options,
+        )
+
 
 class AsyncContactImports(AsyncAPIResource):
     async def create(
@@ -242,6 +287,51 @@ class AsyncContacts(AsyncAPIResource):
             ContactSubscriptionList,
             path={"id": contact_id},
             body=params,
+            request_options=request_options,
+        )
+
+    async def delete(self, contact_id: str, /, *, request_options: RequestOptions | None = None) -> DeletedContact:
+        """Deletes the contact and everything Opus keeps of theirs, at once and for good: identities, conversations
+        and messages, notes, tags, fields, subscriptions, leads, form answers and the runs about them."""
+        return await self._call(
+            "deleteContact", DeletedContact, path={"id": contact_id}, request_options=request_options
+        )
+
+    async def list_notes(
+        self,
+        contact_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[ContactNoteListParams],
+    ) -> AsyncPage[ContactNote]:
+        """Pages the notes about the contact that have not expired, newest first."""
+        return await self._page(
+            "listContactNotes", ContactNote, path={"id": contact_id}, query=params, request_options=request_options
+        )
+
+    async def create_note(
+        self,
+        contact_id: str,
+        /,
+        *,
+        request_options: RequestOptions | None = None,
+        **params: Unpack[ContactNoteCreateParams],
+    ) -> ContactNote:
+        """Writes a note about the contact (1 to 2000 characters); a person's note is `trusted` unless sent `False`,
+        a hosted agent's never is. `source_message_id` ties it to the message it came from."""
+        return await self._call(
+            "createContactNote", ContactNote, path={"id": contact_id}, body=params, request_options=request_options
+        )
+
+    async def delete_note(
+        self, contact_id: str, note_id: str, /, *, request_options: RequestOptions | None = None
+    ) -> ContactNote:
+        """Deletes one note; answers with it as `status: deleted`."""
+        return await self._call(
+            "deleteContactNote",
+            ContactNote,
+            path={"id": contact_id, "note_id": note_id},
             request_options=request_options,
         )
 
